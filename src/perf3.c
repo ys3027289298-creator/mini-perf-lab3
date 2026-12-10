@@ -1,4 +1,5 @@
 #include "perf3.h"
+#include "globfast.h"
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -256,16 +257,10 @@ size_t p3_center(char *s, size_t width, char fill) {
 }
 
 int p3_glob_match(const char *s, const char *pat) {
-    size_t ns = p3_strlen(s), np = p3_strlen(pat);
-    size_t i = 0, j = 0, star = (size_t)-1, mark = 0;
-    while (i < ns) {
-        if (j < np && (pat[j] == '?' || pat[j] == s[i])) { i++; j++; }
-        else if (j < np && pat[j] == '*') { star = j++; mark = i; }
-        else if (star != (size_t)-1) { j = star + 1; i = ++mark; }
-        else return 0;
-    }
-    while (j < np && pat[j] == '*') j++;
-    return j == np;
+    /* 旧的单星标记贪心在模式星号与文本里的字面 '*' 对齐时会把星号当字面量
+     * （分支顺序问题），且多星号病态输入下有重复回溯。统一转发到
+     * globfast 的段分解/锚定实现：语义与逐字符回溯一致，热路径 O(n+p) 量级。 */
+    return p3_gf_match(s, pat);
 }
 
 size_t p3_wildcard_count(const char *pat) {

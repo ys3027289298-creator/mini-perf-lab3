@@ -69,6 +69,16 @@ int p3_is_lower(const char *s);
 /* ---- 第二批：前后缀与重复 ---- */
 int    p3_strip_prefix(char *s, const char *prefix);
 int    p3_strip_suffix(char *s, const char *suffix);
+
+/*
+ * 零拷贝去前缀：不搬移字节、不分配、不修改原串。
+ * 命中时返回 s + strlen(prefix)（指向原缓冲内部）；
+ * 前缀不在串首、或前缀比串还长时原样返回 s；
+ * 前缀与串完全相同时返回指向末尾 '\0' 的空串。
+ * 代价只取决于前缀长度，与整串长度无关，O(p)、零内存峰值。
+ */
+const char *p3_cut_prefix(const char *s, const char *prefix);
+
 size_t p3_repeat(const char *s, size_t times, char *out, size_t cap);
 size_t p3_reverse_words(char *s);
 

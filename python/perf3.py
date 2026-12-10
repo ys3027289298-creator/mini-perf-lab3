@@ -64,6 +64,18 @@ def hash_fnv(s):
     return _LIB.p3_hash_fnv(s.encode())
 
 
+def cut_prefix(s, prefix):
+    """去前缀。C 层零拷贝（返回原缓冲内指针），Python 边界按 NUL 取一次值。
+
+    命中返回去掉前缀的 bytes；前缀不在串首或前缀更长时原样返回；
+    前缀与串完全相同时返回 b""。入参可为 str 或 bytes，统一按 UTF-8 编码。
+    """
+    sb = s.encode() if isinstance(s, str) else s
+    pb = prefix.encode() if isinstance(prefix, str) else prefix
+    out = _LIB.p3_cut_prefix(sb, pb)
+    return ctypes.cast(out, _CP).value
+
+
 for _n in ("p3_strlen", "p3_count_char"):
     pass
 _LIB.p3_strlen.argtypes = [_CP]
@@ -80,3 +92,5 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+_LIB.p3_cut_prefix.argtypes = [_CP, _CP]
+_LIB.p3_cut_prefix.restype = ctypes.c_void_p

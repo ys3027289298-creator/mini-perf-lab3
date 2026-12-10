@@ -558,6 +558,21 @@ int p3_strip_prefix(char *s, const char *prefix) {
     return 1;
 }
 
+const char *p3_cut_prefix(const char *s, const char *prefix) {
+    /*
+     * 零拷贝：只逐字节比对前缀，命中就把指针前移前缀长度，
+     * 不搬移、不分配、不写原串。循环边界同时挡住串尾 '\0'
+     * 与前缀尾 '\0'，前缀比串长时自然落到失配分支原样返回。
+     */
+    size_t i = 0;
+    while (prefix[i] != '\0') {
+        if (s[i] != prefix[i]) return s;   /* 含 s 先到 '\0'：前缀比串长/不命中 */
+        i++;
+    }
+    return s + i;                          /* 完全相同即 s+len，指向末尾 '\0' */
+}
+
+
 int p3_strip_suffix(char *s, const char *suffix) {
     size_t n = p3_strlen(s), m = p3_strlen(suffix);
     if (m > n || strncmp(s + n - m, suffix, m) != 0) return 0;

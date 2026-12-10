@@ -26,15 +26,18 @@ void p3_strcpy(char *dst, const char *src) {
 }
 
 void p3_strrev(char *s) {
+    /* 原地反转：双指针交换，O(n) 时间、零堆分配、不需要与串等长的临时块。
+     * 长度为奇偶都成立——奇数时中间字符与自身交换（或被 i<j 跳过）。 */
     size_t n = p3_strlen(s);
-    /* 每次交换都拷贝一份 */
-    for (size_t i = 0; i < n / 2; i++) {
-        char *tmp = (char *)malloc(n + 1);
-        if (!tmp) return;
-        memcpy(tmp, s, n + 1);
-        s[i] = tmp[n - 1 - i];
-        s[n - 1 - i] = tmp[i];
-        free(tmp);
+    if (n < 2) return;
+    char *lo = s;
+    char *hi = s + (n - 1);
+    while (lo < hi) {
+        char t = *lo;
+        *lo = *hi;
+        *hi = t;
+        lo++;
+        hi--;
     }
 }
 

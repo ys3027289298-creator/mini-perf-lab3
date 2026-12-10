@@ -27,8 +27,14 @@ def strlen(s):
 
 
 def rev(s):
-    buf = _alloc(len(s) + 1)
-    buf.value = s.encode()
+    # 整串恰好两次封送：
+    #   1) s.encode()          —— Python str -> 原生字节（进 C 前唯一一次编码）
+    #   2) buf.value.decode()  —— 原生字节 -> Python str（出 C 后唯一一次解码）
+    # ctypes 调用本身只传指针，不复制字符串内容。
+    # 用 bytes 直接初始化可写缓冲（C 的 p3_strrev 是原地反转），
+    # 避免先建空缓冲再 .value= 赋值带来的第二次整串字节复制。
+    data = s.encode()
+    buf = ctypes.create_string_buffer(data, len(data) + 1)
     _LIB.p3_strrev(buf)
     return buf.value.decode()
 

@@ -104,14 +104,91 @@ size_t p3_count_words(const char *s) {
     return k;
 }
 
-void p3_normalize_space(char *s) {
-    size_t n = p3_strlen(s), k = 0, in = 0;
+/* ================= 空白压缩快路径 =================
+ * 题面现象：1200 字符的串走逐字符 Python 处理要 ~150us（~125ns/字符），
+ * 全空白 / 无空白两种极端同样慢 —— 成本是每字符一次的 Python 循环，
+ * 与空白分布无关；跟踪的“多占块”计数恒为零，因为根本没有多余分配。
+ * 修复：整串一次封送进 C，单趟查表完成全部判定与折叠，零堆分配。
+ *
+ * 空白集合取 ASCII 六个：'\t'(9) '\n'(10) '\v'(11) '\f'(12) '\r'(13) ' '(32)，
+ * 与 C  locale 下 isspace() 及 Python str.isspace() 的 ASCII 子集完全一致。
+ * 算法与 python/ws_baseline.py 的逐字符参考逐行同构：
+ *   扫到空白 run 只置 run_open；遇到 run 之后第一个非空白时，
+ *   若前面已有输出才补一个空格 —— 于是前导空白不产出、尾部空白不落空格，
+ *   首尾空白一起去掉，内部任意长度的连续空白只折成一个 ' '。 */
+static const unsigned char p3_ws_is_ws[256] = {
+    ['\t'] = 1, ['\n'] = 1, ['\v'] = 1, ['\f'] = 1, ['\r'] = 1, [' '] = 1,
+};
+
+/* 内核账本：每次进入实现记一次调用与字节数。绑定侧每条串恰好调用一次，
+ * 验收脚本据此核对“每条串只带一次封送”。内核本身不做任何 malloc。 */
+static unsigned long long p3_ws_calls = 0;
+static unsigned long long p3_ws_in_bytes = 0;
+static unsigned long long p3_ws_out_bytes = 0;
+
+void p3_ws_stats_reset(void) {
+    p3_ws_calls = 0;
+    p3_ws_in_bytes = 0;
+    p3_ws_out_bytes = 0;
+}
+
+void p3_ws_stats_get(unsigned long long *calls,
+                     unsigned long long *in_bytes,
+                     unsigned long long *out_bytes) {
+    if (calls) *calls = p3_ws_calls;
+    if (in_bytes) *in_bytes = p3_ws_in_bytes;
+    if (out_bytes) *out_bytes = p3_ws_out_bytes;
+}
+
+/* 核心实现。out 与 s 可以别名（原地）：写指针 k 始终不超过读下标 i，
+ * 且延迟补空格使待写位置严格落在已读过的区间内。 */
+static size_t p3_ws_compress_impl(const char *s, size_t n, char *out) {
+    size_t k = 0;
+    int run_open = 0;
     for (size_t i = 0; i < n; i++) {
-        if (isspace((unsigned char)s[i])) { if (in && k) s[k++] = ' '; in = 0; }
-        else { s[k++] = s[i]; in = 1; }
+        unsigned char c = (unsigned char)s[i];
+        if (p3_ws_is_ws[c]) {
+            run_open = 1;
+        } else {
+            if (run_open && k != 0) out[k++] = ' ';
+            run_open = 0;
+            out[k++] = (char)c;
+        }
     }
-    while (k > 0 && s[k - 1] == ' ') k--;
-    s[k] = 0;
+    out[k] = '\0';
+    p3_ws_calls++;
+    p3_ws_in_bytes += (unsigned long long)n;
+    p3_ws_out_bytes += (unsigned long long)k;
+    return k;
+}
+
+size_t p3_ws_compress_n(const char *s, size_t n, char *out, size_t cap) {
+    if (s == NULL || out == NULL || cap == 0) return 0;
+    /* 输出长度恒 <= n，调用方保证 cap >= n + 1；ctypes 绑定按字节长 +1 分配。 */
+    return p3_ws_compress_impl(s, n, out);
+}
+
+size_t p3_ws_compress(const char *s, char *out, size_t cap) {
+    if (s == NULL || out == NULL || cap == 0) return 0;
+    return p3_ws_compress_impl(s, p3_strlen(s), out);
+}
+
+size_t p3_ws_compress_inplace(char *s) {
+    if (s == NULL) return 0;
+    return p3_ws_compress_impl(s, p3_strlen(s), s);
+}
+
+/* 长度显式的原地入口：单趟、不做 strlen，供 ctypes 单缓冲路径使用。 */
+size_t p3_ws_compress_n_inplace(char *s, size_t n) {
+    if (s == NULL) return 0;
+    return p3_ws_compress_impl(s, n, s);
+}
+
+void p3_normalize_space(char *s) {
+    if (s == NULL) return;
+    /* 旧实现的单趟折叠语义由上面的查表核心承担，结果逐字节相同，
+     * 但省掉每字符一次的 isspace() 库调用。 */
+    (void)p3_ws_compress_inplace(s);
 }
 
 int p3_starts_with(const char *s, const char *prefix) {

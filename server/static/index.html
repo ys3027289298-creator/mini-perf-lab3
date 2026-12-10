@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>空白压缩 · 编解码路径</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --ink:#e2e8f0; --muted:#94a3b8;
+          --accent:#38bdf8; --ok:#34d399; --bad:#f87171; --line:#334155; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+         background:var(--bg); color:var(--ink); line-height:1.5; }
+  header { padding:20px 28px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+  main { max-width:1080px; margin:24px auto; padding:0 20px; display:grid;
+         grid-template-columns: 1fr 1fr; gap:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+          padding:18px; }
+  .card h2 { margin:0 0 12px; font-size:15px; color:var(--accent); }
+  textarea { width:100%; min-height:150px; resize:vertical; background:#0b1220;
+             color:var(--ink); border:1px solid var(--line); border-radius:8px;
+             padding:10px; font-family: ui-monospace, Consolas, monospace; font-size:13px; }
+  .row { display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+  button { background:var(--accent); color:#082f49; border:0; border-radius:8px;
+           padding:9px 18px; font-size:14px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  button.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  .stats { display:grid; grid-template-columns: repeat(4,1fr); gap:10px; margin-top:14px; }
+  .stat { background:#0b1220; border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .stat .k { font-size:12px; color:var(--muted); }
+  .stat .v { font-size:20px; font-weight:700; margin-top:2px; font-variant-numeric: tabular-nums; }
+  .stat .v.ok { color:var(--ok); }
+  .msg { margin-top:10px; font-size:13px; min-height:20px; }
+  .msg.err { color:var(--bad); }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; margin-top:8px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line);
+           font-variant-numeric: tabular-nums; }
+  th { color:var(--muted); font-weight:600; position:sticky; top:0; background:var(--card); }
+  .wrap { max-height:340px; overflow:auto; }
+  .full { grid-column: 1 / -1; }
+  code { color:#7dd3fc; }
+  .tag { font-size:11px; padding:1px 7px; border-radius:999px; border:1px solid var(--line);
+         color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>空白压缩服务 <span class="tag">C 内核 + ctypes · 单封送</span></h1>
+  <p>服务端编解码路径：首尾空白一起去掉、内部连续空白折成一个空格；压缩记录写 SQLite 压缩表，
+     基准结果写基准表，压好的串进对象存储。前端按接口显示每次压完的长度。</p>
+</header>
+<main>
+  <section class="card">
+    <h2>① 压缩一条串</h2>
+    <textarea id="text" placeholder="在这里粘贴带空白的文本，例如：&#10;  hello   world&#9;foo&#10;  bar  "></textarea>
+    <div class="row">
+      <button id="go">压缩</button>
+      <button class="ghost" id="sample">填入 1200 字符样例</button>
+      <span class="tag" id="marshalTag">每次调用：1 次 encode + 1 次 C 内核</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">原长（字符/字节）</div><div class="v" id="inLen">–</div></div>
+      <div class="stat"><div class="k">压后长度</div><div class="v ok" id="outLen">–</div></div>
+      <div class="stat"><div class="k">耗时 (µs)</div><div class="v" id="us">–</div></div>
+      <div class="stat"><div class="k">压缩率</div><div class="v" id="ratio">–</div></div>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="msg" id="keyLine"></div>
+  </section>
+
+  <section class="card">
+    <h2>② 压缩表最近记录（compress_records）</h2>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>id</th><th>原长</th><th>压后</th><th>耗时 µs</th><th>封送</th><th>对象 key</th><th>时间</th></tr></thead>
+        <tbody id="records"><tr><td colspan="7" style="color:var(--muted)">暂无记录</td></tr></tbody>
+      </table>
+    </div>
+    <div class="row"><button class="ghost" id="refresh">刷新</button></div>
+  </section>
+
+  <section class="card full">
+    <h2>③ 基准表（benchmark_results）与在线迷你基准</h2>
+    <div class="row">
+      <button id="bench">跑 1200 / 10k / 100k / 1M 基准</button>
+      <span class="tag">min-of-N，结果写入 benchmark_results</span>
+    </div>
+    <div class="wrap" style="max-height:260px">
+      <table>
+        <thead><tr><th>id</th><th>n</th><th>best µs</th><th>预算 µs</th><th>达标</th><th>实现</th><th>时间</th></tr></thead>
+        <tbody id="benchmarks"><tr><td colspan="7" style="color:var(--muted)">暂无基准结果</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+async function loadRecords(){
+  const j = await api('/api/records?limit=30');
+  const tb = $('records');
+  if (!j.records.length){ tb.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">暂无记录</td></tr>'; return; }
+  tb.innerHTML = j.records.map(r => `<tr>
+    <td>${r.id}</td><td>${r.input_len}</td><td><b style="color:var(--ok)">${r.output_len}</b></td>
+    <td>${Number(r.elapsed_us).toFixed(2)}</td><td>${r.marshal_calls}</td>
+    <td><code>${esc(r.object_key)}</code></td><td>${esc(r.created_at)}</td></tr>`).join('');
+}
+async function loadBenchmarks(){
+  const j = await api('/api/benchmarks?limit=50');
+  const tb = $('benchmarks');
+  if (!j.benchmarks.length){ tb.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">暂无基准结果</td></tr>'; return; }
+  tb.innerHTML = j.benchmarks.map(r => `<tr>
+    <td>${r.id}</td><td>${r.n}</td><td>${Number(r.best_us).toFixed(3)}</td>
+    <td>${r.limit_us == null ? '–' : Number(r.limit_us).toFixed(1)}</td>
+    <td>${r.passed === 1 ? '<span style="color:var(--ok)">PASS</span>' : (r.passed === 0 ? '<span style="color:var(--bad)">FAIL</span>' : '–')}</td>
+    <td>${esc(r.impl)}</td><td>${esc(r.created_at)}</td></tr>`).join('');
+}
+$('sample').onclick = () => {
+  const block = '  the quick brown fox\tjumps over\n' + 'the lazy dog  \r\n' +
+                '  hello   world\vfoo\fbar\tbaz  ';
+  let s = block.repeat(Math.ceil(1200 / block.length)).slice(0, 1200);
+  $('text').value = s;
+};
+$('go').onclick = async () => {
+  const text = $('text').value;
+  if (!text.length){ $('msg').textContent = '请先输入文本'; $('msg').className = 'msg err'; return; }
+  const btn = $('go'); btn.disabled = true; $('msg').textContent = '压缩中…'; $('msg').className = 'msg';
+  try {
+    const j = await api('/api/compress', { method:'POST', headers:{'Content-Type':'application/json'},
+                                           body: JSON.stringify({ text }) });
+    $('inLen').textContent = j.input_len;
+    $('outLen').textContent = j.output_len;
+    $('us').textContent = j.elapsed_us.toFixed(2);
+    $('ratio').textContent = (j.compression_ratio * 100).toFixed(1) + '%';
+    $('msg').textContent = `压缩成功：${j.input_len} → ${j.output_len} 字符，${j.elapsed_us.toFixed(2)} µs，封送 ${j.marshal_calls} 次`;
+    $('keyLine').innerHTML = `对象已写入 <code>${esc(j.object_key)}</code>，sha256=<code>${esc(j.sha256.slice(0,16))}…</code>`;
+    await loadRecords();
+  } catch (e) {
+    $('msg').textContent = '失败：' + e.message; $('msg').className = 'msg err';
+  finally { btn.disabled = false; }
+};
+$('refresh').onclick = () => loadRecords().catch(e => alert(e.message));
+$('bench').onclick = async () => {
+  const btn = $('bench'); btn.disabled = true; btn.textContent = '基准运行中…';
+  try {
+    await api('/api/bench/run', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ sizes:[1200, 10000, 100000, 1000000], reps: 30 }) });
+    await loadBenchmarks();
+  } catch (e) { alert('基准失败：' + e.message); }
+  finally { btn.disabled = false; btn.textContent = '跑 1200 / 10k / 100k / 1M 基准'; }
+};
+loadRecords(); loadBenchmarks();
+</script>
+</body>
+</html>

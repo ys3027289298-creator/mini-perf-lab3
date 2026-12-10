@@ -16,6 +16,21 @@ size_t p3_join(char **parts, size_t n, char sep, char *out, size_t cap);
 size_t p3_count_words(const char *s);
 void   p3_normalize_space(char *s);
 
+/* ---- 空白压缩快路径（单趟扫描、零堆分配、ASCII 空白查表） ----
+ * 空白集合 = \t \n \v \f \r 与空格，与 Python str.isspace() 的 ASCII 子集一致。
+ * 语义：首尾空白整体去掉；内部连续空白折叠成一个空格；全空白 -> ""；无空白 -> 原样。
+ * p3_ws_compress_n：长度显式，out 容量需 >= n+1（输出长度恒 <= n），返回写出长度。
+ * p3_ws_compress_inplace：原地压缩，返回新长度（前向双指针，别名安全）。
+ * p3_ws_stats_*：内核调用计数，供“每条串只带一次封送”的验收核对。 */
+size_t p3_ws_compress_n(const char *s, size_t n, char *out, size_t cap);
+size_t p3_ws_compress(const char *s, char *out, size_t cap);
+size_t p3_ws_compress_inplace(char *s);
+size_t p3_ws_compress_n_inplace(char *s, size_t n);
+void   p3_ws_stats_reset(void);
+void   p3_ws_stats_get(unsigned long long *calls,
+                       unsigned long long *in_bytes,
+                       unsigned long long *out_bytes);
+
 int    p3_starts_with(const char *s, const char *prefix);
 int    p3_ends_with(const char *s, const char *suffix);
 long   p3_find(const char *h, const char *n);

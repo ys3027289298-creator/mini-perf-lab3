@@ -1,0 +1,71 @@
+{
+  "canonical_length": 60,
+  "categories": [
+    {
+      "expect_valid": true,
+      "id": "int60",
+      "planned": 3200
+    },
+    {
+      "expect_valid": true,
+      "id": "signed_int60",
+      "planned": 1600
+    },
+    {
+      "expect_valid": true,
+      "id": "decimal60",
+      "planned": 1600
+    },
+    {
+      "expect_valid": true,
+      "id": "signed_decimal60",
+      "planned": 1200
+    },
+    {
+      "expect_valid": true,
+      "id": "short_valid",
+      "planned": 200
+    },
+    {
+      "expect_valid": false,
+      "id": "empty",
+      "planned": 250
+    },
+    {
+      "expect_valid": false,
+      "id": "letter",
+      "planned": 1100
+    },
+    {
+      "expect_valid": false,
+      "id": "multi_dot",
+      "planned": 400
+    },
+    {
+      "expect_valid": false,
+      "id": "bare_sign",
+      "planned": 150
+    },
+    {
+      "expect_valid": false,
+      "id": "whitespace",
+      "planned": 200
+    },
+    {
+      "expect_valid": false,
+      "id": "other",
+      "planned": 100
+    }
+  ],
+  "expected": {
+    "empty": 250,
+    "invalid": 2200,
+    "total": 10000,
+    "valid": 7800
+  },
+  "grammar": "[+-]?[0-9]*\\.?[0-9]* with at least one digit; at most one dot; sign only at byte 0",
+  "line_ending": "lf",
+  "n": 10000,
+  "schema": "num-report/v1",
+  "seed": 20261211
+}

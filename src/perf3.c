@@ -1,3 +1,4 @@
+#define _GNU_SOURCE /* memmem */
 #include "perf3.h"
 #include <string.h>
 #include <stdlib.h>
@@ -255,17 +256,98 @@ size_t p3_center(char *s, size_t width, char fill) {
     return width;
 }
 
+/* 递归回溯基准：语义参照，最坏指数级，仅用于测试对照与性能对比 */
+int p3_glob_match_rec(const char *s, const char *pat) {
+    if (pat[0] == 0) return s[0] == 0;
+    if (pat[0] == '*') {
+        while (pat[1] == '*') pat++;          /* 连续 * 等价于一个 */
+        if (pat[1] == 0) return 1;             /* 结尾 *：吞掉剩余全部 */
+        do {
+            if (p3_glob_match_rec(s, pat + 1)) return 1;
+        } while (*s++);
+        return 0;
+    }
+    if (s[0] == 0) return 0;
+    if (pat[0] == '?' || pat[0] == s[0])
+        return p3_glob_match_rec(s + 1, pat + 1);
+    return 0;
+}
+
+/* 定长段匹配：seg 长度为 len，'?' 匹配任意单字符 */
+static int seg_eq(const char *x, const char *seg, size_t len) {
+    for (size_t k = 0; k < len; k++)
+        if (seg[k] != '?' && seg[k] != x[k]) return 0;
+    return 1;
+}
+
+/* 在 [base, base+remain) 内找第一个能匹配 seg 的位置，找不到返回 NULL */
+static const char *seg_find(const char *base, size_t remain,
+                            const char *seg, size_t len, int has_q) {
+    if (len > remain) return NULL;
+    if (!has_q) {
+        const char *hit = (const char *)memmem(base, remain, seg, len);
+        return hit;  /* glibc memmem，线性 */
+    }
+    size_t lim = remain - len;
+    for (size_t k = 0; k <= lim; k++)
+        if (seg_eq(base + k, seg, len)) return base + k;
+    return NULL;
+}
+
+/*
+ * 线性时间通配匹配（'*' 任意长度、'?' 单字符）。
+ * 模式按 '*' 切成若干字面段：首段锚串首、末段锚串尾，其余段顺序定位，
+ * 全程不回溯，星号个数不进复杂度；结果与 p3_glob_match_rec 完全一致。
+ */
 int p3_glob_match(const char *s, const char *pat) {
     size_t ns = p3_strlen(s), np = p3_strlen(pat);
-    size_t i = 0, j = 0, star = (size_t)-1, mark = 0;
-    while (i < ns) {
-        if (j < np && (pat[j] == '?' || pat[j] == s[i])) { i++; j++; }
-        else if (j < np && pat[j] == '*') { star = j++; mark = i; }
-        else if (star != (size_t)-1) { j = star + 1; i = ++mark; }
-        else return 0;
+    if (np == 0) return ns == 0;               /* 空模式只匹配空串 */
+
+    int any_star = 0;
+    for (size_t k = 0; k < np; k++) if (pat[k] == '*') { any_star = 1; break; }
+    if (!any_star) {                           /* 无星号：等长逐字比（含 '?'） */
+        if (ns != np) return 0;
+        return seg_eq(s, pat, np);
     }
-    while (j < np && pat[j] == '*') j++;
-    return j == np;
+
+    /* 尾锚：模式不以 '*' 收尾时，最后一段必须贴住串尾，先钉死再处理前面 */
+    size_t head_limit = ns;                    /* 前面各段可用的串区间 [0, head_limit) */
+    const char *scan_end = pat + np;           /* 主循环扫描的模式终点 */
+    if (pat[np - 1] != '*') {
+        const char *q = pat + np;
+        while (q > pat && q[-1] != '*') q--;   /* q 指向尾段起点，q[-1] 是最后一个 '*' */
+        size_t llen = (size_t)(pat + np - q);
+        if (llen > ns) return 0;
+        if (!seg_eq(s + ns - llen, q, llen)) return 0;
+        head_limit = ns - llen;                /* 尾段只由其左侧的 '*' 供给，不占前段区间 */
+        scan_end = q;                          /* 最后一个 '*' 留给主循环跳过 */
+    }
+
+    const char *cur = s;
+    size_t remain = head_limit;
+    const char *p = pat;
+    int head_anchor = (pat[0] != '*');
+
+    while (p < scan_end) {
+        while (p < scan_end && *p == '*') p++; /* 跳过（可能连续的）星号 */
+        if (p == scan_end) break;
+        const char *seg = p;
+        while (p < scan_end && *p != '*') p++;
+        size_t len = (size_t)(p - seg);
+        int has_q = 0;
+        for (const char *q = seg; q < p; q++) if (*q == '?') { has_q = 1; break; }
+
+        if (head_anchor && cur == s) {         /* 首段必须贴住串首 */
+            if (len > remain || !seg_eq(cur, seg, len)) return 0;
+        } else {
+            const char *hit = seg_find(cur, remain, seg, len, has_q);
+            if (!hit) return 0;
+            cur = hit;
+        }
+        cur += len;
+        remain = head_limit - (size_t)(cur - s);
+    }
+    return 1;
 }
 
 size_t p3_wildcard_count(const char *pat) {

@@ -4,7 +4,7 @@ MODE ?= plain
 CFLAGS := $(BASE)
 LDFLAGS :=
 
-all: build/$(MODE)/libperf3.so build/$(MODE)/test_perf3
+all: build/$(MODE)/libperf3.so build/$(MODE)/test_perf3 build/$(MODE)/test_glob
 
 build/$(MODE):
 	mkdir -p build/$(MODE)
@@ -18,11 +18,17 @@ build/$(MODE)/libperf3.so: build/$(MODE)/perf3.o
 build/$(MODE)/test_perf3: tests/test_perf3.c build/$(MODE)/perf3.o | build/$(MODE)
 	$(CC) $(CFLAGS) -include stdlib.h $< build/$(MODE)/perf3.o $(LDFLAGS) -o $@
 
+build/$(MODE)/test_glob: tests/test_glob.c build/$(MODE)/perf3.o | build/$(MODE)
+	$(CC) $(CFLAGS) $< build/$(MODE)/perf3.o $(LDFLAGS) -o $@
+
 test: all
 	./build/$(MODE)/test_perf3
+	./build/$(MODE)/test_glob
+	python3 -I tests/test_glob.py
 
 bench: all
-	python3 bench/bench.py
+	python3 -I bench/bench.py
+	python3 -I bench/bench_glob.py
 
 clean:
 	rm -rf build

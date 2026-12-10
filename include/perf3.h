@@ -37,6 +37,7 @@ size_t p3_center(char *s, size_t width, char fill);
 
 /* ---- 第二批：匹配 ---- */
 int    p3_glob_match(const char *s, const char *pat);
+int    p3_glob_match_rec(const char *s, const char *pat);
 size_t p3_wildcard_count(const char *pat);
 size_t p3_prefix_len(const char *a, const char *b);
 size_t p3_levenshtein(const char *a, const char *b);

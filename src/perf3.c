@@ -415,7 +415,10 @@ size_t p3_word_freq(const char *s, char words[][32], unsigned *freq, size_t cap)
     return m;
 }
 
-size_t p3_escape_html(const char *s, char *out, size_t cap) {
+/* 旧的逐字符转义实现：每命中一个特殊字符都重新 strlen 实体、
+   每个字节都做 cap 检查。保留它作为性能对照基线（bench 与测试引用），
+   生产路径 p3_escape_html 已移到 src/escape_html.c 的 SIMD 快实现。 */
+size_t p3_escape_html_legacy(const char *s, char *out, size_t cap) {
     size_t n = p3_strlen(s), k = 0;
     for (size_t i = 0; i < n; i++) {
         const char *rep = 0;

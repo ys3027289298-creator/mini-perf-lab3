@@ -53,7 +53,14 @@ size_t p3_char_freq(const char *s, unsigned *freq);
 size_t p3_word_freq(const char *s, char words[][32], unsigned *freq, size_t cap);
 
 /* ---- 第二批：转义与编码 ---- */
+/* HTML 转义：& < > " 四个特殊字符 -> &amp; &lt; &gt; &quot;。
+   p3_escape_html 为 NUL 结尾 ABI（cap 不足截断）；
+   _n 系列长度显式、走 SSE2 快路径，供 ctypes 绑定与验收基准使用。 */
 size_t p3_escape_html(const char *s, char *out, size_t cap);
+size_t p3_escape_html_legacy(const char *s, char *out, size_t cap);
+size_t p3_escape_html_len_n(const char *s, size_t n);
+int    p3_escape_html_has_n(const char *s, size_t n);
+size_t p3_escape_html_n(const char *s, size_t n, char *out, size_t cap);
 size_t p3_unescape_html(const char *s, char *out, size_t cap);
 size_t p3_url_encode(const char *s, char *out, size_t cap);
 size_t p3_url_decode(const char *s, char *out, size_t cap);

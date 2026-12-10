@@ -633,3 +633,171 @@ size_t p3_replace_all(char *s, size_t cap, const char *from, const char *to) {
     free(tmp);
     return k;
 }
+
+/* ================= 第三批：二进制 PackBits 风格 RLE ================= */
+
+#define P3_RLE_FAIL ((size_t)-1)
+
+/* 按字扫描依赖 64 位 unsigned long */
+typedef char p3_rle_ulong_check[sizeof(unsigned long) == 8 ? 1 : -1];
+
+size_t p3_rle_bin_maxlen(size_t n) {
+    /* run>=3 才发重复块：每块至少 3 字节，块数 <= ceil(n/3)，
+     * 总上界 n + ceil(n/3)，对所有 n>=2 严格 <= 4n/3 < 1.5n。 */
+    if (n == 0) return 0;
+    return n + (n + 2) / 3;
+}
+
+size_t p3_rle_encode_bin(const unsigned char *restrict s, size_t n,
+                         unsigned char *restrict out, size_t cap) {
+    size_t i = 0, k = 0;
+    while (i < n) {
+        if (i + 2 < n && s[i] == s[i + 1] && s[i] == s[i + 2]) {
+            /* 重复块（run>=3）：块上限 128；8 字节齐头按字扫描，尾部逐字节 */
+            size_t j = i + 3;
+            const unsigned char v = s[i];
+            unsigned long vw;
+            memcpy(&vw, (unsigned char[8]){v, v, v, v, v, v, v, v}, 8);
+            while (j < n && j - i < 128) {
+                if (j + 8 <= n && j - i + 8 <= 128) {
+                    unsigned long w;
+                    memcpy(&w, s + j, 8);
+                    if (w == vw) {
+                        j += 8;
+                        continue;
+                    }
+                    /* 块内可能前几个字节仍相等，逐字节确认断点 */
+                    while (j < n && j - i < 128 && s[j] == v) j++;
+                    break;
+                }
+                if (s[j] != v) break;
+                j++;
+            }
+            size_t run = j - i;
+            do {
+                size_t r = run > 128 ? 128 : run;
+                if (k + 2 > cap) return P3_RLE_FAIL;
+                out[k++] = (unsigned char)(257 - r);
+                out[k++] = v;
+                run -= r;
+            } while (run);
+            i = j;
+        } else {
+            /* 字面量块：遇到 run>=3 或满 128 结束。
+             * 满块先按字快扫（每字查 6 个三元组），命中再逐字节定位 */
+            size_t st = i;
+            if (n - st >= 128) {
+                const size_t end = st + 128;
+                while (i + 8 <= end) {
+                    unsigned long w;
+                    memcpy(&w, s + i, 8);
+                    int triple = 0;
+                    for (int sh = 0; sh <= 40; sh += 8) {
+                        unsigned char a = (unsigned char)(w >> sh);
+                        unsigned char b = (unsigned char)(w >> (sh + 8));
+                        unsigned char c = (unsigned char)(w >> (sh + 16));
+                        if (a == b && a == c) { triple = 1; break; }
+                    }
+                    if (triple) break;
+                    i += 8;
+                }
+                while (i < end &&
+                       !(i + 2 < n && s[i] == s[i + 1] && s[i] == s[i + 2])) {
+                    i++;
+                }
+            } else {
+                while (i < n &&
+                       !(i + 2 < n && s[i] == s[i + 1] && s[i] == s[i + 2])) {
+                    i++;
+                }
+            }
+            size_t lit = i - st;
+            if (k + 1 + lit > cap) return P3_RLE_FAIL;
+            out[k++] = (unsigned char)(lit - 1);
+            memcpy(out + k, s + st, lit);
+            k += lit;
+        }
+    }
+    return k;
+}
+
+size_t p3_rle_bin_decoded_len(const unsigned char *s, size_t n) {
+    size_t i = 0, total = 0;
+    while (i < n) {
+        unsigned h = s[i++];
+        if (h == 128) return P3_RLE_FAIL;
+        if (h < 128) {
+            size_t cnt = (size_t)h + 1;
+            if (i + cnt > n) return P3_RLE_FAIL;
+            total += cnt;
+            i += cnt;
+        } else {
+            if (i + 1 > n) return P3_RLE_FAIL;
+            total += (size_t)(257 - h);
+            i += 1;
+        }
+    }
+    return total;
+}
+
+size_t p3_rle_decode_bin(const unsigned char *restrict s, size_t n,
+                         unsigned char *restrict out, size_t cap) {
+    size_t i = 0, k = 0;
+    while (i < n) {
+        unsigned h = s[i++];
+        if (h == 128) return P3_RLE_FAIL;
+        if (h < 128) {
+            size_t cnt = (size_t)h + 1;
+            if (i + cnt > n || k + cnt > cap) return P3_RLE_FAIL;
+            if (cnt >= 32) {
+                memcpy(out + k, s + i, cnt);
+            } else {
+                for (size_t q = 0; q < cnt; q++) out[k + q] = s[i + q];
+            }
+            k += cnt;
+            i += cnt;
+        } else {
+            size_t rep = (size_t)(257 - h);
+            if (i + 1 > n || k + rep > cap) return P3_RLE_FAIL;
+            unsigned char v = s[i];
+            if (rep >= 32) {
+                memset(out + k, v, rep);
+            } else {
+                for (size_t q = 0; q < rep; q++) out[k + q] = v;
+            }
+            k += rep;
+            i += 1;
+        }
+    }
+    return k;
+}
+
+size_t p3_rle_encode_bin_batch(const unsigned char *const *items,
+                               const size_t *lens, size_t count,
+                               unsigned char *out, size_t cap,
+                               size_t *out_lens) {
+    size_t k = 0;
+    for (size_t t = 0; t < count; t++) {
+        size_t need = p3_rle_bin_maxlen(lens[t]);
+        if (k + need > cap) return P3_RLE_FAIL;
+        size_t m = p3_rle_encode_bin(items[t], lens[t], out + k, cap - k);
+        if (m == P3_RLE_FAIL) return P3_RLE_FAIL;
+        if (out_lens) out_lens[t] = m;
+        k += m;
+    }
+    return k;
+}
+
+size_t p3_rle_decode_bin_batch(const unsigned char *const *items,
+                               const size_t *lens, size_t count,
+                               unsigned char *out, size_t cap,
+                               size_t *out_lens) {
+    size_t k = 0;
+    for (size_t t = 0; t < count; t++) {
+        size_t m = p3_rle_decode_bin(items[t], lens[t], out + k, cap - k);
+        if (m == P3_RLE_FAIL) return P3_RLE_FAIL;
+        if (out_lens) out_lens[t] = m;
+        k += m;
+    }
+    return k;
+}

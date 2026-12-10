@@ -22,6 +22,29 @@ long   p3_find(const char *h, const char *n);
 void   p3_replace_char(char *s, int from, int to);
 size_t p3_rle_encode(const char *s, char *out, size_t cap);
 size_t p3_rle_decode(const char *s, char *out, size_t cap);
+
+/* ---- 第三批：二进制 PackBits 风格 RLE（字节安全、单趟、零分配） ----
+ * 头字节 h（unsigned）：
+ *   h < 128  字面量块，后随 h+1 个原样字节
+ *   h > 128  重复块，后随 1 字节，重复 257-h 次（3..128；run<3 并入字面量）
+ *   h == 128 保留，解码时报错
+ * 最坏输出长度 p3_rle_bin_maxlen(n) = n + ceil(n/3)，对所有 n>=2 严格 < 1.5n。
+ * 失败（缓冲不足/输入截断）统一返回 (size_t)-1。
+ */
+size_t p3_rle_bin_maxlen(size_t n);
+size_t p3_rle_encode_bin(const unsigned char *s, size_t n,
+                         unsigned char *out, size_t cap);
+size_t p3_rle_decode_bin(const unsigned char *s, size_t n,
+                         unsigned char *out, size_t cap);
+size_t p3_rle_bin_decoded_len(const unsigned char *s, size_t n);
+size_t p3_rle_encode_bin_batch(const unsigned char *const *items,
+                               const size_t *lens, size_t count,
+                               unsigned char *out, size_t cap,
+                               size_t *out_lens);
+size_t p3_rle_decode_bin_batch(const unsigned char *const *items,
+                               const size_t *lens, size_t count,
+                               unsigned char *out, size_t cap,
+                               size_t *out_lens);
 unsigned p3_hash_fnv(const char *s);
 unsigned p3_hash_djb2(const char *s);
 

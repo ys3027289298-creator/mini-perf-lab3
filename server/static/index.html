@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>高速切分基准 · mini-perf-lab3 splitfast</title>
+<style>
+  :root {
+    --bg: #0f1420; --panel: #182030; --panel2: #1f2a40; --line: #2c3a55;
+    --txt: #e8eefc; --muted: #93a1c0; --accent: #4f8cff; --accent2: #22c39a;
+    --warn: #ffb454; --bad: #ff6b6b; --empty: #8a93ad;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: linear-gradient(180deg,#0d1220,#111827 240px); color: var(--txt);
+         font: 14px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  header { padding: 22px 28px 10px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .5px; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .badge { font-family: var(--mono); font-size: 12px; padding: 3px 10px; border-radius: 999px;
+           border: 1px solid var(--line); background: var(--panel2); color: var(--accent2); }
+  .badge.off { color: var(--bad); border-color: #5a2f3a; }
+  main { max-width: 1180px; margin: 0 auto; padding: 10px 28px 48px; display: grid; gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px;
+          box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  .card h2 { font-size: 15px; margin: 0 0 12px; color: #cdd9f5; display: flex; align-items: center; gap: 8px; }
+  .card h2::before { content: ""; width: 4px; height: 15px; border-radius: 2px; background: var(--accent); }
+  textarea { width: 100%; min-height: 132px; resize: vertical; background: #0c1220; color: var(--txt);
+             border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-family: var(--mono);
+             font-size: 13px; line-height: 1.55; }
+  textarea:focus, input:focus { outline: none; border-color: var(--accent); }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  label.field { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
+  input[type=text] { width: 64px; background: #0c1220; color: var(--txt); border: 1px solid var(--line);
+                     border-radius: 8px; padding: 7px 10px; font-family: var(--mono); font-size: 14px; text-align: center; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--panel2); color: var(--txt);
+           border-radius: 9px; padding: 8px 16px; font-size: 13px; transition: transform .05s, background .15s, border-color .15s; }
+  button:hover { border-color: var(--accent); }
+  button:active { transform: translateY(1px); }
+  button.primary { background: linear-gradient(180deg,#5b97ff,#3d74e8); border-color: #3d74e8; color: #fff; font-weight: 600;
+                   padding: 9px 26px; font-size: 14px; }
+  button.ghost { padding: 7px 12px; color: var(--muted); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .result { display: none; margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 14px; }
+  .result.show { display: block; }
+  .bigcount { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .bigcount .num { font-family: var(--mono); font-size: 40px; font-weight: 700; color: var(--accent2); line-height: 1; }
+  .bigcount .lbl { color: var(--muted); font-size: 14px; }
+  .metrics { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .metric { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; min-width: 118px; }
+  .metric .k { color: var(--muted); font-size: 11.5px; }
+  .metric .v { font-family: var(--mono); font-size: 16px; color: #dce7ff; }
+  .chips { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px; max-height: 170px; overflow: auto; }
+  .chip { font-family: var(--mono); font-size: 12px; padding: 3px 9px; border-radius: 7px;
+          background: #101a2e; border: 1px solid var(--line); color: #cdd9f5; max-width: 260px;
+          overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip.empty { color: var(--empty); border-style: dashed; background: transparent; }
+  .chip .idx { color: #5f6f92; margin-right: 6px; font-size: 10.5px; }
+  .err { display: none; margin-top: 12px; color: #ffb3b3; background: #3a1d26; border: 1px solid #5a2f3a;
+         border-radius: 9px; padding: 9px 13px; font-size: 13px; white-space: pre-wrap; }
+  .err.show { display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), th:nth-child(6), td:nth-child(6) { text-align: left; }
+  td.mono, th.mono { font-family: var(--mono); }
+  .tablewrap { max-height: 430px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .src-api { color: var(--accent); } .src-sweep { color: var(--accent2); } .src-smoke { color: var(--warn); }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .toolbar .spacer { flex: 1; }
+  label.check { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .empty-note { color: var(--muted); font-size: 12.5px; padding: 18px; text-align: center; }
+  footer { color: #5f6f92; font-size: 12px; text-align: center; padding: 0 28px 30px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>字符串高速切分 · splitfast</h1>
+  <span class="sub">mini-perf-lab3 验收版 ｜ 整串两次封送 ｜ AVX2 边界扫描 ｜ 空段保留 ｜ 各段可单独释放</span>
+  <span class="badge off" id="health-badge">连接中…</span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>编解码切分接口（POST /api/split，结果写入 split_bench 基准表）</h2>
+    <textarea id="text" spellcheck="false" placeholder="在这里粘贴待切分的报文，或用下面的按钮生成逐档样本……"></textarea>
+    <div class="row">
+      <label class="field">分隔符 <input type="text" id="sep" value="," maxlength="4"></label>
+      <button class="primary" id="btn-split">切分并入库</button>
+      <button class="ghost" data-n="2000">生成 2,000 段</button>
+      <button class="ghost" data-n="20000">生成 20,000 段</button>
+      <button class="ghost" data-n="200000">生成 200,000 段</button>
+      <button class="ghost" id="btn-empty">空段用例 a,,b,,</button>
+      <span class="hint">样本每段约 20 字节；连续/首尾分隔符产生的空段以 ∅ 显示并保留</span>
+    </div>
+    <div class="err" id="err"></div>
+    <div class="result" id="result">
+      <div class="bigcount">
+        <span class="num" id="r-count">0</span>
+        <span class="lbl">本次接口切出的段数（已写入数据库基准表）</span>
+      </div>
+      <div class="metrics">
+        <div class="metric"><div class="k">串长</div><div class="v" id="r-bytes">-</div></div>
+        <div class="metric"><div class="k">端到端耗时</div><div class="v" id="r-elapsed">-</div></div>
+        <div class="metric"><div class="k">FFI 封送次数</div><div class="v" id="r-ffi">-</div></div>
+        <div class="metric"><div class="k">扫描内核</div><div class="v" id="r-impl">-</div></div>
+        <div class="metric"><div class="k">基准表行 id</div><div class="v" id="r-runid">-</div></div>
+      </div>
+      <div class="chips" id="chips"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>数据库基准表 split_bench —— 每次切了多少段</h2>
+    <div class="toolbar">
+      <span class="hint" id="stats-line">加载中…</span>
+      <span class="spacer"></span>
+      <label class="check"><input type="checkbox" id="auto-refresh" checked> 5 秒自动刷新</label>
+      <button class="ghost" id="btn-refresh">刷新表格</button>
+    </div>
+    <div class="tablewrap">
+      <table id="bench-table">
+        <thead>
+          <tr>
+            <th>#</th><th>时间</th><th>来源</th><th class="mono">串长 B</th><th>分隔符</th>
+            <th>段数</th><th class="mono">内核 µs</th><th class="mono">端到端 µs</th><th>内核</th><th>备注</th>
+          </tr>
+        </thead>
+        <tbody id="runs-body"></tbody>
+      </table>
+      <div class="empty-note" id="table-empty" style="display:none">基准表暂无记录，先在上面切一次。</div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  服务端：Python stdlib http.server + ctypes → libperf3.so(splitfast) ｜ 数据库：SQLite <code>split_bench</code> ｜
+  验收：<code>bash acceptance/run_acceptance.sh</code>
+</footer>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+    ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function fmtUs(v) {
+  if (v == null) return "";
+  if (v >= 1000) return (v / 1000).toFixed(3) + " ms";
+  return v.toFixed(2) + " µs";
+}
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let j = null;
+  try { j = await r.json(); } catch (e) { throw new Error("HTTP " + r.status); }
+  if (!r.ok || j.ok === false) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+
+async function checkHealth() {
+  try {
+    const h = await api("/api/health");
+    const b = $("health-badge");
+    b.textContent = "内核 " + h.impl + " ｜ " + (h.db || "");
+    b.classList.remove("off");
+  } catch (e) {
+    const b = $("health-badge");
+    b.textContent = "服务不可用";
+    b.classList.add("off");
+  }
+}
+
+function renderRuns(runs) {
+  const body = $("runs-body");
+  body.innerHTML = "";
+  $("table-empty").style.display = runs.length ? "none" : "block";
+  for (const r of runs) {
+    const tr = document.createElement("tr");
+    const srcCls = "src-" + esc(r.source);
+    tr.innerHTML =
+      "<td class='mono'>" + r.id + "</td>" +
+      "<td>" + esc(r.created_at) + "</td>" +
+      "<td><span class='" + srcCls + "'>" + esc(r.source) + "</span></td>" +
+      "<td class='mono'>" + r.n_bytes + "</td>" +
+      "<td class='mono'>" + esc(r.sep) + "</td>" +
+      "<td class='mono' style='color:var(--accent2);font-weight:700'>" + r.segment_count + "</td>" +
+      "<td class='mono'>" + (r.kernel_us == null ? "" : Number(r.kernel_us).toFixed(2)) + "</td>" +
+      "<td class='mono'>" + (r.e2e_us == null ? "" : Number(r.e2e_us).toFixed(2)) + "</td>" +
+      "<td>" + esc(r.impl || "") + "</td>" +
+      "<td>" + esc(r.note || "") + "</td>";
+    body.appendChild(tr);
+  }
+}
+
+async function loadRuns() {
+  try {
+    const [rj, sj] = await Promise.all([
+      api("/api/runs?limit=100"), api("/api/stats")
+    ]);
+    renderRuns(rj.runs || []);
+    const s = sj.stats || {};
+    $("stats-line").textContent =
+      "共 " + s.total_runs + " 次切分记录 ｜ 段数合计 " + (s.sum_segment_count || 0) +
+      " ｜ 单次最大 " + (s.max_segment_count || 0) + " 段";
+  } catch (e) { /* 表格刷新失败不打断页面 */ }
+}
+
+function makeSample(n) {
+  const parts = new Array(n);
+  for (let i = 0; i < n; i++) parts[i] = "seg" + String(i).padStart(17, "0");
+  return parts.join(",");
+}
+
+function renderResult(d) {
+  $("err").classList.remove("show");
+  $("result").classList.add("show");
+  $("r-count").textContent = d.segment_count.toLocaleString("en-US");
+  $("r-bytes").textContent = d.n_bytes.toLocaleString("en-US") + " B";
+  $("r-elapsed").textContent = fmtUs(d.elapsed_us);
+  $("r-ffi").textContent = d.ffi_calls + " 次";
+  $("r-impl").textContent = d.impl;
+  $("r-runid").textContent = "#" + d.run_id;
+  const chips = $("chips");
+  chips.innerHTML = "";
+  const preview = d.preview || [];
+  const shown = Math.min(preview.length, 30);
+  for (let i = 0; i < shown; i++) {
+    const v = preview[i];
+    const c = document.createElement("span");
+    c.className = "chip" + (v === "" ? " empty" : "");
+    c.title = v === "" ? ("第 " + i + " 段为空段") : v;
+    c.innerHTML = "<span class='idx'>" + i + "</span>" + esc(v === "" ? "∅ 空段" : (v.length > 40 ? v.slice(0, 40) + "…" : v));
+    chips.appendChild(c);
+  }
+  if (d.segment_count > shown) {
+    const more = document.createElement("span");
+    more.className = "chip";
+    more.textContent = "… 其余 " + (d.segment_count - shown) + " 段未预览（接口 preview 上限内返回）";
+    chips.appendChild(more);
+  }
+}
+
+async function doSplit() {
+  const btn = $("btn-split");
+  btn.disabled = true;
+  $("err").classList.remove("show");
+  try {
+    const text = $("text").value;
+    const sep = $("sep").value || ",";
+    const d = await api("/api/split", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text: text, sep: sep, preview: 30})
+    });
+    renderResult(d);
+    await loadRuns();
+  } catch (e) {
+    const el = $("err");
+    el.textContent = "切分失败：" + e.message;
+    el.classList.add("show");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$("btn-split").addEventListener("click", doSplit);
+$("btn-refresh").addEventListener("click", loadRuns);
+$("btn-empty").addEventListener("click", () => {
+  $("text").value = "a,,b,,"; $("sep").value = ",";
+});
+document.querySelectorAll("button[data-n]").forEach((b) => {
+  b.addEventListener("click", () => {
+    const n = Number(b.dataset.n);
+    b.disabled = true;
+    setTimeout(() => {
+      try { $("text").value = makeSample(n); }
+      finally { b.disabled = false; }
+    }, 0);
+  });
+});
+let autoTimer = setInterval(() => { if ($("auto-refresh").checked) loadRuns(); }, 5000);
+
+// 初始：放一个 2000 段样本并加载表格/健康
+$("text").value = makeSample(2000);
+checkHealth();
+loadRuns();
+</script>
+</body>
+</html>

@@ -1,0 +1,740 @@
+{
+  "task": "mini-perf-lab3 单分隔符高速切分（题面八条判据）",
+  "all_pass": true,
+  "env": {
+    "generated_at": "2026-12-11T06:59:14+08:00",
+    "python": "3.12.3",
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+    "cpu_count": 16,
+    "loadavg": [
+      1.6,
+      1.28,
+      2.94
+    ],
+    "lib": "/home/ys/feedback/uidreczz28joaQyAP6u/build/plain/libperf3.so",
+    "impl": "avx2",
+    "thresholds": {
+      "2k_e2e_best_us_max": 10.0,
+      "200k_e2e_best_us_max": 1000.0,
+      "heap_ratio_max": 1.5
+    }
+  },
+  "thresholds": {
+    "2k_e2e_best_us_max": 10.0,
+    "200k_e2e_best_us_max": 1000.0,
+    "heap_ratio_max": 1.5
+  },
+  "clauses": [
+    {
+      "id": "C1",
+      "name": "整串只过两次封送（1 次入站整串 + 1 次整块结果，无逐段 FFI）",
+      "ok": true,
+      "detail": "MARSHAL CHECK PASS"
+    },
+    {
+      "id": "C2",
+      "name": "切 2,000 段 <= 10 µs（公开 split_fast 端到端最佳）",
+      "ok": true,
+      "detail": "N=2000 L=41999 B；e2e best=3.179 µs / median=3.223 / p90=3.344（限 10）；内核 best=1.573 µs；blob e2e best=3.949 µs"
+    },
+    {
+      "id": "C3",
+      "name": "切 200,000 段 <= 1 ms（公开 split_fast 端到端最佳）",
+      "ok": true,
+      "detail": "N=200000 L=4199999 B；e2e best=137.9 µs / median=144.4 / p90=159.0（限 1000）；内核 best=100.4 µs（41.9 GB/s）；blob e2e best=196.9 µs"
+    },
+    {
+      "id": "C4",
+      "name": "切出的段与按分隔符逐段取完全一致（23 档全量 bytes.split 对拍 + 随机/枚举见测试套件）",
+      "ok": true,
+      "detail": "逐档 23 档全部 index/blob 双路径与 bytes.split 一致；每档物化段数合计约 578041"
+    },
+    {
+      "id": "C5",
+      "name": "空段保留（连续/首尾分隔符、空串）",
+      "ok": true,
+      "detail": "固定空段向量 7 组全部一致，含 \"\"->['']、\",\"->['','']、\",,\"->['','','']"
+    },
+    {
+      "id": "C8",
+      "name": "段数 1 到 200,000 逐档放大都达标（正确性 + 题面锚点线性预算）",
+      "ok": true,
+      "detail": "23 档全部正确；每档 e2e best 均落在题面锚点导出的预算内（N<=2000 限 10µs，N>2000 按 5ns/段线性，超标档=无）；N>=2000 每段耗时 0.68–1.61 ns，线性粗检 通过"
+    },
+    {
+      "id": "C6",
+      "name": "切完之后各段都能单独释放",
+      "ok": true,
+      "detail": "Python OwnedSegments.release(i) 单独释放后其余段完好、close 安全；C 堆探针中 owned 路径 N=1..200000 均为 N+1 个独立块并逐块 sf_seg_free 记账归零；C 侧 533,964 项断言（含 ASan 可选）与 test_split_py 覆盖同一契约"
+    },
+    {
+      "id": "C7",
+      "name": "堆占用不超过串长的一倍半（--wrap 请求字节口径）",
+      "ok": true,
+      "detail": "服务索引路径 index 全档 ratio≈0.19–0.20（1 次 malloc 仅边界表）；blob 规模档 1.190–1.201（单块）；owned 独立块路径全档最大 1.450；旧 p3_split 对照为 N 次 malloc（N=2000 时 2000 次、请求口径 1.000）"
+    }
+  ],
+  "headline": {
+    "n2000": {
+      "L": 41999,
+      "e2e": {
+        "best_us": 3.178996848873794,
+        "median_us": 3.2230018405243754,
+        "p90_us": 3.344001015648246,
+        "samples": 81
+      },
+      "kernel": {
+        "best_us": 1.5729892766103148,
+        "median_us": 1.595006324350834,
+        "p90_us": 1.6279955161735415,
+        "samples": 81
+      },
+      "blob_e2e": {
+        "best_us": 3.9489968912675977,
+        "median_us": 4.004003130830824,
+        "p90_us": 4.102999810129404,
+        "samples": 41
+      }
+    },
+    "n200000": {
+      "L": 4199999,
+      "e2e": {
+        "best_us": 137.932991492562,
+        "median_us": 144.41199891734868,
+        "p90_us": 159.01999722700566,
+        "samples": 31
+      },
+      "kernel": {
+        "best_us": 100.35499872174114,
+        "median_us": 103.30299846827984,
+        "p90_us": 126.95399345830083,
+        "samples": 31
+      },
+      "blob_e2e": {
+        "best_us": 196.94899674504995,
+        "median_us": 215.74900893028826,
+        "p90_us": 283.5649938788265,
+        "samples": 15
+      }
+    }
+  },
+  "sweep": [
+    {
+      "n": 1,
+      "L": 20,
+      "correct": true,
+      "e2e_best_us": 1.694,
+      "e2e_median_us": 1.75,
+      "kernel_best_us": 0.561,
+      "ns_per_seg_e2e": 1694.003,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 2,
+      "L": 41,
+      "correct": true,
+      "e2e_best_us": 1.683,
+      "e2e_median_us": 1.848,
+      "kernel_best_us": 0.539,
+      "ns_per_seg_e2e": 841.501,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 3,
+      "L": 62,
+      "correct": true,
+      "e2e_best_us": 1.694,
+      "e2e_median_us": 1.848,
+      "kernel_best_us": 0.561,
+      "ns_per_seg_e2e": 564.663,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 4,
+      "L": 83,
+      "correct": true,
+      "e2e_best_us": 1.793,
+      "e2e_median_us": 1.903,
+      "kernel_best_us": 0.594,
+      "ns_per_seg_e2e": 448.25,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 5,
+      "L": 104,
+      "correct": true,
+      "e2e_best_us": 1.727,
+      "e2e_median_us": 1.826,
+      "kernel_best_us": 0.539,
+      "ns_per_seg_e2e": 345.398,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 8,
+      "L": 167,
+      "correct": true,
+      "e2e_best_us": 1.815,
+      "e2e_median_us": 1.925,
+      "kernel_best_us": 0.583,
+      "ns_per_seg_e2e": 226.875,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 10,
+      "L": 209,
+      "correct": true,
+      "e2e_best_us": 1.76,
+      "e2e_median_us": 1.903,
+      "kernel_best_us": 0.561,
+      "ns_per_seg_e2e": 176.0,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 16,
+      "L": 335,
+      "correct": true,
+      "e2e_best_us": 1.771,
+      "e2e_median_us": 1.903,
+      "kernel_best_us": 0.572,
+      "ns_per_seg_e2e": 110.688,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 32,
+      "L": 671,
+      "correct": true,
+      "e2e_best_us": 1.87,
+      "e2e_median_us": 1.947,
+      "kernel_best_us": 0.583,
+      "ns_per_seg_e2e": 58.437,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 64,
+      "L": 1343,
+      "correct": true,
+      "e2e_best_us": 1.914,
+      "e2e_median_us": 2.772,
+      "kernel_best_us": 0.594,
+      "ns_per_seg_e2e": 29.906,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 128,
+      "L": 2687,
+      "correct": true,
+      "e2e_best_us": 1.815,
+      "e2e_median_us": 1.87,
+      "kernel_best_us": 0.627,
+      "ns_per_seg_e2e": 14.18,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 256,
+      "L": 5375,
+      "correct": true,
+      "e2e_best_us": 1.936,
+      "e2e_median_us": 2.024,
+      "kernel_best_us": 0.704,
+      "ns_per_seg_e2e": 7.563,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 512,
+      "L": 10751,
+      "correct": true,
+      "e2e_best_us": 2.156,
+      "e2e_median_us": 2.233,
+      "kernel_best_us": 0.814,
+      "ns_per_seg_e2e": 4.211,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 1000,
+      "L": 20999,
+      "correct": true,
+      "e2e_best_us": 2.453,
+      "e2e_median_us": 2.508,
+      "kernel_best_us": 1.045,
+      "ns_per_seg_e2e": 2.453,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 2000,
+      "L": 41999,
+      "correct": true,
+      "e2e_best_us": 3.223,
+      "e2e_median_us": 3.322,
+      "kernel_best_us": 1.617,
+      "ns_per_seg_e2e": 1.612,
+      "budget_us": 10.0,
+      "budget_ok": true
+    },
+    {
+      "n": 4000,
+      "L": 83999,
+      "correct": true,
+      "e2e_best_us": 4.444,
+      "e2e_median_us": 4.499,
+      "kernel_best_us": 2.519,
+      "ns_per_seg_e2e": 1.111,
+      "budget_us": 20.0,
+      "budget_ok": true
+    },
+    {
+      "n": 8000,
+      "L": 167999,
+      "correct": true,
+      "e2e_best_us": 7.37,
+      "e2e_median_us": 7.447,
+      "kernel_best_us": 4.664,
+      "ns_per_seg_e2e": 0.921,
+      "budget_us": 40.0,
+      "budget_ok": true
+    },
+    {
+      "n": 16000,
+      "L": 335999,
+      "correct": true,
+      "e2e_best_us": 12.485,
+      "e2e_median_us": 12.629,
+      "kernel_best_us": 8.481,
+      "ns_per_seg_e2e": 0.78,
+      "budget_us": 80.0,
+      "budget_ok": true
+    },
+    {
+      "n": 32000,
+      "L": 671999,
+      "correct": true,
+      "e2e_best_us": 23.398,
+      "e2e_median_us": 23.529,
+      "kernel_best_us": 16.104,
+      "ns_per_seg_e2e": 0.731,
+      "budget_us": 160.0,
+      "budget_ok": true
+    },
+    {
+      "n": 64000,
+      "L": 1343999,
+      "correct": true,
+      "e2e_best_us": 45.299,
+      "e2e_median_us": 46.961,
+      "kernel_best_us": 31.802,
+      "ns_per_seg_e2e": 0.708,
+      "budget_us": 320.0,
+      "budget_ok": true
+    },
+    {
+      "n": 100000,
+      "L": 2099999,
+      "correct": true,
+      "e2e_best_us": 68.664,
+      "e2e_median_us": 69.213,
+      "kernel_best_us": 49.193,
+      "ns_per_seg_e2e": 0.687,
+      "budget_us": 500.0,
+      "budget_ok": true
+    },
+    {
+      "n": 150000,
+      "L": 3149999,
+      "correct": true,
+      "e2e_best_us": 103.205,
+      "e2e_median_us": 104.217,
+      "kernel_best_us": 74.274,
+      "ns_per_seg_e2e": 0.688,
+      "budget_us": 750.0,
+      "budget_ok": true
+    },
+    {
+      "n": 200000,
+      "L": 4199999,
+      "correct": true,
+      "e2e_best_us": 136.678,
+      "e2e_median_us": 141.375,
+      "kernel_best_us": 98.947,
+      "ns_per_seg_e2e": 0.683,
+      "budget_us": 1000.0,
+      "budget_ok": true
+    }
+  ],
+  "heap": {
+    "rc": 0,
+    "output_tail": "  20B/200000             N=200000  L=4199999  scan    峰值=       0 B malloc=   0 峰/L=0.000 OK\n  20B/200000             N=200000  L=4199999  index   峰值=  800000 B malloc=   1 峰/L=0.190 OK\n  20B/200000             N=200000  L=4199999  owned   峰值= 5800000 B malloc=200001 峰/L=1.381 OK\n\n-- 题面密度 19 字符内容(请求20B)/段，N=2000 L=39999 --\n  narr20/2000            N=2000    L=39999    blob    峰值=   48023 B malloc=   1 峰/L=1.201 OK\n  narr20/2000            N=2000    L=39999    index   峰值=    8000 B malloc=   1 峰/L=0.200 OK\n  narr20/2000            N=2000    L=39999    owned   峰值=   56000 B malloc=2001 峰/L=1.400 OK\n  narr20/2000            N=2000    L=39999    old-p3  峰值=   40000 B malloc=2000 峰/L=1.000 OK\n\nheap_split JSON -> /home/ys/feedback/uidreczz28joaQyAP6u/build/plain/heap_split.json\nHEAP CHECK: PASS（失败 0 项）",
+    "json": {
+      "all_pass": true,
+      "cases": [
+        {
+          "name": "20B/1",
+          "N": 1,
+          "L": 20,
+          "path": "blob",
+          "peak_bytes": 48,
+          "malloc_calls": 1,
+          "ratio": 2.4,
+          "ok": true,
+          "ratio_gated": false
+        },
+        {
+          "name": "20B/1",
+          "N": 1,
+          "L": 20,
+          "path": "scan",
+          "peak_bytes": 0,
+          "malloc_calls": 0,
+          "ratio": 0.0,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/1",
+          "N": 1,
+          "L": 20,
+          "path": "index",
+          "peak_bytes": 4,
+          "malloc_calls": 1,
+          "ratio": 0.2,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/1",
+          "N": 1,
+          "L": 20,
+          "path": "owned",
+          "peak_bytes": 29,
+          "malloc_calls": 2,
+          "ratio": 1.45,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/2",
+          "N": 2,
+          "L": 41,
+          "path": "blob",
+          "peak_bytes": 73,
+          "malloc_calls": 1,
+          "ratio": 1.780488,
+          "ok": true,
+          "ratio_gated": false
+        },
+        {
+          "name": "20B/2",
+          "N": 2,
+          "L": 41,
+          "path": "scan",
+          "peak_bytes": 0,
+          "malloc_calls": 0,
+          "ratio": 0.0,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/2",
+          "N": 2,
+          "L": 41,
+          "path": "index",
+          "peak_bytes": 8,
+          "malloc_calls": 1,
+          "ratio": 0.195122,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/2",
+          "N": 2,
+          "L": 41,
+          "path": "owned",
+          "peak_bytes": 58,
+          "malloc_calls": 3,
+          "ratio": 1.414634,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/4",
+          "N": 4,
+          "L": 83,
+          "path": "blob",
+          "peak_bytes": 123,
+          "malloc_calls": 1,
+          "ratio": 1.481928,
+          "ok": true,
+          "ratio_gated": false
+        },
+        {
+          "name": "20B/4",
+          "N": 4,
+          "L": 83,
+          "path": "scan",
+          "peak_bytes": 0,
+          "malloc_calls": 0,
+          "ratio": 0.0,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/4",
+          "N": 4,
+          "L": 83,
+          "path": "index",
+          "peak_bytes": 16,
+          "malloc_calls": 1,
+          "ratio": 0.192771,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/4",
+          "N": 4,
+          "L": 83,
+          "path": "owned",
+          "peak_bytes": 116,
+          "malloc_calls": 5,
+          "ratio": 1.39759,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/2000",
+          "N": 2000,
+          "L": 41999,
+          "path": "blob",
+          "peak_bytes": 50023,
+          "malloc_calls": 1,
+          "ratio": 1.191052,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/2000",
+          "N": 2000,
+          "L": 41999,
+          "path": "scan",
+          "peak_bytes": 0,
+          "malloc_calls": 0,
+          "ratio": 0.0,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/2000",
+          "N": 2000,
+          "L": 41999,
+          "path": "index",
+          "peak_bytes": 8000,
+          "malloc_calls": 1,
+          "ratio": 0.190481,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/2000",
+          "N": 2000,
+          "L": 41999,
+          "path": "owned",
+          "peak_bytes": 58000,
+          "malloc_calls": 2001,
+          "ratio": 1.380985,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/2000",
+          "N": 2000,
+          "L": 41999,
+          "path": "old-p3",
+          "peak_bytes": 42000,
+          "malloc_calls": 2000,
+          "ratio": 1.000024,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/20000",
+          "N": 20000,
+          "L": 419999,
+          "path": "blob",
+          "peak_bytes": 500023,
+          "malloc_calls": 1,
+          "ratio": 1.190534,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/20000",
+          "N": 20000,
+          "L": 419999,
+          "path": "scan",
+          "peak_bytes": 0,
+          "malloc_calls": 0,
+          "ratio": 0.0,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/20000",
+          "N": 20000,
+          "L": 419999,
+          "path": "index",
+          "peak_bytes": 80000,
+          "malloc_calls": 1,
+          "ratio": 0.190477,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/20000",
+          "N": 20000,
+          "L": 419999,
+          "path": "owned",
+          "peak_bytes": 580000,
+          "malloc_calls": 20001,
+          "ratio": 1.380956,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/20000",
+          "N": 20000,
+          "L": 419999,
+          "path": "old-p3",
+          "peak_bytes": 420000,
+          "malloc_calls": 20000,
+          "ratio": 1.000002,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/200000",
+          "N": 200000,
+          "L": 4199999,
+          "path": "blob",
+          "peak_bytes": 5000023,
+          "malloc_calls": 1,
+          "ratio": 1.190482,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/200000",
+          "N": 200000,
+          "L": 4199999,
+          "path": "scan",
+          "peak_bytes": 0,
+          "malloc_calls": 0,
+          "ratio": 0.0,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/200000",
+          "N": 200000,
+          "L": 4199999,
+          "path": "index",
+          "peak_bytes": 800000,
+          "malloc_calls": 1,
+          "ratio": 0.190476,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "20B/200000",
+          "N": 200000,
+          "L": 4199999,
+          "path": "owned",
+          "peak_bytes": 5800000,
+          "malloc_calls": 200001,
+          "ratio": 1.380953,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "narr20/2000",
+          "N": 2000,
+          "L": 39999,
+          "path": "blob",
+          "peak_bytes": 48023,
+          "malloc_calls": 1,
+          "ratio": 1.200605,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "narr20/2000",
+          "N": 2000,
+          "L": 39999,
+          "path": "index",
+          "peak_bytes": 8000,
+          "malloc_calls": 1,
+          "ratio": 0.200005,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "narr20/2000",
+          "N": 2000,
+          "L": 39999,
+          "path": "owned",
+          "peak_bytes": 56000,
+          "malloc_calls": 2001,
+          "ratio": 1.400035,
+          "ok": true,
+          "ratio_gated": true
+        },
+        {
+          "name": "narr20/2000",
+          "N": 2000,
+          "L": 39999,
+          "path": "old-p3",
+          "peak_bytes": 40000,
+          "malloc_calls": 2000,
+          "ratio": 1.000025,
+          "ok": true,
+          "ratio_gated": true
+        }
+      ]
+    }
+  },
+  "marshal_rc": 0,
+  "old_path_contrast": {
+    "p3_split_2000": {
+      "n": 2000,
+      "best_us": 17.336002201773226,
+      "median_us": 19.503990188241005,
+      "samples": 9,
+      "malloc_calls": 2000
+    },
+    "p3_split_200000": {
+      "n": 200000,
+      "best_us": 1795.3239876078442,
+      "median_us": 2023.96500390023,
+      "samples": 5,
+      "malloc_calls": 200000
+    },
+    "new_index_e2e_200k_best_us": 137.932991492562,
+    "speedup_200k_x": 13.0
+  },
+  "db": {
+    "path": "/home/ys/feedback/uidreczz28joaQyAP6u/server/data/split_bench.db",
+    "rows_after_sweep": 23
+  }
+}

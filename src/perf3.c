@@ -282,22 +282,35 @@ size_t p3_prefix_len(const char *a, const char *b) {
 
 size_t p3_levenshtein(const char *a, const char *b) {
     size_t n = p3_strlen(a), m = p3_strlen(b);
-    size_t *p = (size_t *)malloc((m + 1) * sizeof(size_t));
-    size_t *q = (size_t *)malloc((m + 1) * sizeof(size_t));
-    if (!p || !q) { free(p); free(q); return 0; }
-    for (size_t j = 0; j <= m; j++) p[j] = j;
-    for (size_t i = 1; i <= n; i++) {
-        q[0] = i;
-        for (size_t j = 1; j <= m; j++) {
-            size_t c = p[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1);
-            if (p[j] + 1 < c) c = p[j] + 1;
-            if (q[j - 1] + 1 < c) c = q[j - 1] + 1;
-            q[j] = c;
-        }
-        size_t *t = p; p = q; q = t;
+    if (n == 0) return m;
+    if (m == 0) return n;
+    if (n == m && memcmp(a, b, n) == 0) return 0;
+    /* 只沿较短的一边走，临时数组不超过 min(n, m) + 1 */
+    if (m > n) {
+        const char *t = a; a = b; b = t;
+        size_t u = n; n = m; m = u;
     }
-    size_t r = p[m];
-    free(p); free(q);
+    /* 一次调用只申请一块、离开作用域就释放 */
+    size_t *row = (size_t *)malloc((m + 1) * sizeof(size_t));
+    if (!row) return 0;
+    for (size_t j = 0; j <= m; j++) row[j] = j;
+    for (size_t i = 1; i <= n; i++) {
+        size_t diag = row[0];
+        row[0] = i;
+        char ca = a[i - 1];
+        for (size_t j = 1; j <= m; j++) {
+            size_t up = row[j];
+            size_t best = diag + (ca != b[j - 1]);
+            size_t v = row[j - 1] + 1;
+            if (v < best) best = v;
+            v = up + 1;
+            if (v < best) best = v;
+            row[j] = best;
+            diag = up;
+        }
+    }
+    size_t r = row[m];
+    free(row);
     return r;
 }
 

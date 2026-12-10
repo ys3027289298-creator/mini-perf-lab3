@@ -64,6 +64,11 @@ def hash_fnv(s):
     return _LIB.p3_hash_fnv(s.encode())
 
 
+def levenshtein(a, b):
+    """一次计算只过两次封送（两个串各一次），结果直接是整数。"""
+    return _LIB.p3_levenshtein(a.encode(), b.encode())
+
+
 for _n in ("p3_strlen", "p3_count_char"):
     pass
 _LIB.p3_strlen.argtypes = [_CP]
@@ -80,3 +85,5 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+_LIB.p3_levenshtein.argtypes = [_CP, _CP]
+_LIB.p3_levenshtein.restype = _SZ

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大写加速 · 批次基准看板</title>
+<style>
+  :root {
+    --bg: #0f1420; --panel: #171e2e; --panel2: #1d2638; --line: #2a3550;
+    --txt: #e6ebf5; --dim: #93a0bd; --accent: #4f8cff; --ok: #34d399;
+    --warn: #fbbf24; --bad: #f87171; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(1200px 600px at 80% -10%, #1b2a4a 0%, var(--bg) 55%);
+         color: var(--txt); font: 14px/1.55 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { padding: 22px 28px 14px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .5px; }
+  header .sub { color: var(--dim); font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px;
+           background: #1d2f55; color: #9cc0ff; border: 1px solid #2c4a86; font-family: var(--mono); }
+  main { padding: 0 28px 40px; max-width: 1280px; margin: 0 auto; display: grid; gap: 18px; }
+  .grid { display: grid; gap: 18px; grid-template-columns: 1fr; }
+  @media (min-width: 1080px) { .grid.two { grid-template-columns: 5fr 7fr; } }
+  .card { background: linear-gradient(180deg, var(--panel) 0%, #151c2b 100%);
+          border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px;
+          box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+  .card h2 { margin: 0 0 4px; font-size: 15px; display: flex; align-items: center; gap: 10px; }
+  .card .hint { color: var(--dim); font-size: 12.5px; margin: 0 0 14px; }
+  textarea { width: 100%; min-height: 110px; resize: vertical; background: var(--panel2);
+             border: 1px solid var(--line); border-radius: 10px; color: var(--txt);
+             padding: 12px 13px; font-family: var(--mono); font-size: 13px; outline: none; }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,140,255,.18); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  button { cursor: pointer; border: 1px solid #2c4a86; background: linear-gradient(180deg,#3d7bff,#2f63dd);
+           color: #fff; padding: 8px 16px; border-radius: 9px; font-size: 13.5px; font-weight: 600;
+           transition: transform .05s ease, filter .15s ease; }
+  button:hover { filter: brightness(1.1); }
+  button:active { transform: translateY(1px); }
+  button.ghost { background: var(--panel2); color: var(--txt); border-color: var(--line); font-weight: 500; }
+  button:disabled { opacity: .55; cursor: wait; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+          padding: 5px 10px; font-size: 12.5px; color: var(--dim); }
+  .chip b { color: var(--txt); font-family: var(--mono); }
+  pre.out { margin: 14px 0 0; background: #0c111d; border: 1px solid var(--line); border-radius: 10px;
+            padding: 12px 13px; max-height: 240px; overflow: auto; white-space: pre-wrap;
+            word-break: break-all; font-family: var(--mono); font-size: 12.5px; color: #b9f5d8; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+  th, td { text-align: right; padding: 7px 9px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--dim); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+  tbody tr:hover { background: rgba(79,140,255,.07); }
+  .tablewrap { max-height: 380px; overflow: auto; border-radius: 8px; }
+  .tag { padding: 1.5px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+  .tag.pass { background: rgba(52,211,153,.15); color: var(--ok); border: 1px solid rgba(52,211,153,.35); }
+  .tag.fail { background: rgba(248,113,113,.15); color: var(--bad); border: 1px solid rgba(248,113,113,.35); }
+  .tag.muted { background: var(--panel2); color: var(--dim); border: 1px solid var(--line); }
+  .mono { font-family: var(--mono); }
+  .muted { color: var(--dim); }
+  .ok-text { color: var(--ok); } .bad-text { color: var(--bad); }
+  .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid #ffffff55;
+          border-top-color: #fff; border-radius: 50%; animation: sp .7s linear infinite; vertical-align: -2px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .note { font-size: 12px; color: var(--dim); margin-top: 10px; line-height: 1.7; }
+  .legend { display:flex; gap:14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--dim); }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align: 0; }
+  footer { color: var(--dim); font-size: 12px; text-align: center; padding: 10px 0 30px; }
+  a { color: #9cc0ff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔠 大写转换 · 批次基准看板</h1>
+  <span class="sub">mini-perf-lab3 / p3_upper · AVX-512·AVX2·scalar 运行时分派 · 零堆分配</span>
+  <span class="badge" id="kernelBadge">kernel: …</span>
+  <span class="badge" id="dbBadge">db: …</span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>转换控制台 <span class="tag muted" id="healthTag">连接中</span></h2>
+    <p class="hint">单串走一次 ctypes 内核往返；「按行批量」把每行作为一条串，整批只发起一次 C 批量调用。每次转换都会写入基准库 batch_log，下方表格按接口展示每批转了多少。</p>
+    <textarea id="input" placeholder="粘贴要转大写的文本，例如：&#10;hello world, 性能与封送&#10;abcdefghijklmnopqrstuvwxyz"></textarea>
+    <div class="row">
+      <button id="btnSingle">转大写（单串）</button>
+      <button id="btnBatch" class="ghost">按行批量（每行一条）</button>
+      <button id="btnSample" class="ghost">填入 1200 字符样例</button>
+      <div class="chips" id="resultChips"></div>
+    </div>
+    <pre class="out" id="output" style="display:none"></pre>
+  </section>
+
+  <div class="grid two">
+    <section class="card">
+      <h2>每批转换记录 <button class="ghost" id="btnRefreshBatches" style="margin-left:auto;padding:4px 12px;font-size:12px">刷新</button></h2>
+      <p class="hint">来自 SQLite <span class="mono">batch_log</span>（最近 100 批）：批次号、时间、串数、字符数、耗时与内核。</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>批次 / 时间</th><th>模式</th><th>串数</th><th>字符</th><th>耗时</th><th>内核</th></tr></thead>
+          <tbody id="batchRows"><tr><td colspan="6" class="muted">加载中…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>长度档位基准 <button class="ghost" id="btnRunBench" style="margin-left:auto;padding:4px 12px;font-size:12px">重跑 1k–1M 矩阵</button></h2>
+      <p class="hint">最近一次 <span class="mono">bench_tier</span>（Python 端到端 min）。C 内核硬门限：1200 字符 ≤ 200 ns、1M ≤ 800 µs、对题面 4 µs 基线 ≥ 20×（见 C 证据）。</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>n 字符</th><th>best µs</th><th>ns/char</th><th>GB/s</th><th>门限 µs</th><th>正确性</th><th>判定</th></tr></thead>
+          <tbody id="benchRows"><tr><td colspan="7" class="muted">加载中…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="legend" id="cGateLegend"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>验收口径与复现</h2>
+    <div class="note">
+      ① <span class="mono">make test</span>：C 权威验收（<span class="mono">tests/test_upper.c</span>，29 个长度 × 3 语料 × 4 内核差分、
+      200ns/800µs/20× 硬门限、JSON 落 <span class="mono">artifacts/upper_acceptance.json</span>）+ malloc 插桩零分配
+      （<span class="mono">tests/test_upper_alloc.c</span>）+ Python 验收（<span class="mono">tests/test_upper_py.py</span>）。<br>
+      ② <span class="mono">make bench-upper</span>：Python/ctypes 全档矩阵 + 批量 vs 逐条 A/B + 封送计数，证据
+      <span class="mono">artifacts/upper_py_evidence.json</span>，并写 SQLite <span class="mono">artifacts/upper_bench.db</span>。<br>
+      ③ <span class="mono">make serve-upper</span>：启动本看板（默认 127.0.0.1:8766）；<span class="mono">make db-upper</span> 仅刷新基准表。<br>
+      语义：ASCII <span class="mono">a-z → A-Z</span> 与原 <span class="mono">p3_toupper_all</span>（C locale）逐字节一致；
+      含非 ASCII 的 Python 字符串自动回退 <span class="mono">str.upper()</span> 保证 Unicode 语义。
+    </div>
+  </section>
+</main>
+
+<footer>mini-perf-lab3 · p3_upper · 数据来自本机实测与 SQLite 基准表 · 刷新间隔 5s</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmtNs = (ns) => ns == null ? "—" : (ns >= 1e6 ? (ns/1e6).toFixed(3) + " ms"
+            : ns >= 1e3 ? (ns/1e3).toFixed(3) + " µs" : ns.toFixed(1) + " ns");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+async function loadHealth() {
+  try {
+    const h = await api("/api/health");
+    $("kernelBadge").textContent = "kernel: " + h.kernel;
+    $("dbBadge").textContent = "db: " + (h.db || "").split("/").pop();
+    $("healthTag").textContent = "服务正常 · 累计 " + (h.batches.c ?? h.batches.batches ?? 0) +
+      " 批 / " + (h.batches.chars || 0).toLocaleString() + " 字符";
+    $("healthTag").className = "tag pass";
+  } catch (e) {
+    $("healthTag").textContent = "服务未连接";
+    $("healthTag").className = "tag fail";
+  }
+}
+
+async function loadBatches() {
+  try {
+    const d = await api("/api/batches?limit=100");
+    const rows = d.batches || [];
+    $("batchRows").innerHTML = rows.length ? rows.map(b => `
+      <tr>
+        <td><div class="mono">${esc(b.batch_id.slice(2, 15))}</div>
+            <div class="muted" style="font-size:11px">${esc(b.ts)}</div></td>
+        <td><span class="tag ${b.mode === 'batch' ? 'pass' : 'muted'}">${b.mode}</span></td>
+        <td>${b.n_strings}</td>
+        <td><b>${(b.n_chars || 0).toLocaleString()}</b></td>
+        <td class="mono">${fmtNs(b.elapsed_ns)}</td>
+        <td class="mono muted">${esc(b.kernel || "")}</td>
+      </tr>`).join("") :
+      '<tr><td colspan="6" class="muted">还没有批次，去上面转换一次吧</td></tr>';
+  } catch (e) {
+    $("batchRows").innerHTML = '<tr><td colspan="6" class="bad-text">加载失败：' + esc(e.message) + '</td></tr>';
+  }
+}
+
+async function loadBench() {
+  try {
+    const d = await api("/api/bench");
+    const rows = d.rows || [];
+    if (!rows.length) {
+      $("benchRows").innerHTML = '<tr><td colspan="7" class="muted">基准表为空，点「重跑矩阵」生成</td></tr>';
+    } else {
+      $("benchRows").innerHTML = rows.map(r => {
+        const ok = !!r.pass && !!r.correct;
+        return `<tr>
+          <td class="mono">${r.tier_n.toLocaleString()}</td>
+          <td class="mono">${(r.best_ns/1e3).toFixed(3)}</td>
+          <td class="mono">${r.ns_per_char.toFixed(3)}</td>
+          <td class="mono">${r.gbps.toFixed(2)}</td>
+          <td class="mono muted">${(r.limit_ns/1e3).toFixed(2)}</td>
+          <td>${r.correct ? '<span class="ok-text">✓</span>' : '<span class="bad-text">✗</span>'}</td>
+          <td><span class="tag ${ok?'pass':'fail'}">${ok?'PASS':'FAIL'}</span></td>
+        </tr>`;
+      }).join("");
+    }
+    const c = await api("/api/bench-c").catch(() => null);
+    if (c && c.overall) {
+      const last = c.rows[c.rows.length - 1];
+      $("cGateLegend").innerHTML =
+        `<span><span class="dot" style="background:${c.overall==='PASS'? 'var(--ok)':'var(--bad)'}"></span>C 验收 ${c.overall} · ${esc(c.kernel)}</span>`+
+        `<span>1200 best <b class="mono">${c.anchor_1200_best_ns.toFixed(1)} ns</b>（门限 200）</span>`+
+        `<span>对 4µs 基线 <b class="mono ok-text">${c.speedup_vs_task_baseline.toFixed(1)}×</b>（要求 ≥20）</span>`+
+        `<span>1M best <b class="mono">${(last.best_ns/1e3).toFixed(1)} µs</b>（门限 800）</span>`;
+    } else {
+      $("cGateLegend").innerHTML = '<span class="muted">C 硬门限证据缺失：运行 make test 后刷新</span>';
+    }
+  } catch (e) {
+    $("benchRows").innerHTML = '<tr><td colspan="7" class="bad-text">加载失败：' + esc(e.message) + '</td></tr>';
+  }
+}
+
+function showResult(data, isBatch) {
+  const out = $("output");
+  out.style.display = "block";
+  out.textContent = isBatch ? (data.results || []).join("\n") : data.result;
+  $("resultChips").innerHTML =
+    `<span class="chip">批次 <b class="mono">${esc(data.batch_id)}</b></span>` +
+    `<span class="chip">串数 <b>${data.n_strings}</b></span>` +
+    `<span class="chip">字符 <b>${data.n_chars.toLocaleString()}</b></span>` +
+    `<span class="chip">耗时 <b class="mono">${fmtNs(data.elapsed_ns)}</b></span>` +
+    `<span class="chip">内核 <b class="mono">${esc(data.kernel)}</b></span>`;
+}
+
+async function postConvert(body, isBatch) {
+  const btn = isBatch ? $("btnBatch") : $("btnSingle");
+  btn.disabled = true;
+  try {
+    const d = await api("/api/upper", {method: "POST", headers: {"Content-Type": "application/json"},
+                                       body: JSON.stringify(body)});
+    if (!d.ok) throw new Error(d.error || "转换失败");
+    showResult(d, isBatch);
+    await Promise.all([loadBatches(), loadHealth()]);
+  } catch (e) {
+    $("output").style.display = "block";
+    $("output").textContent = "请求失败：" + e.message + "（请确认 `make serve-upper` 已启动）";
+  } finally { btn.disabled = false; }
+}
+
+$("btnSingle").onclick = () => postConvert({text: $("input").value}, false);
+$("btnBatch").onclick = () =>
+  postConvert({strings: $("input").value.split("\n").map(l => l.replace(/\r$/, ""))}, true);
+$("btnSample").onclick = () => {
+  const words = "the quick brown fox jumps over the lazy dog 0123456789 ";
+  let s = ""; while (s.length < 1200) s += words;
+  $("input").value = s.slice(0, 1200);
+};
+$("btnRefreshBatches").onclick = loadBatches;
+$("btnRunBench").onclick = async (e) => {
+  const btn = e.currentTarget; btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> 矩阵运行中…';
+  try {
+    const d = await api("/api/bench/run", {method: "POST"});
+    await loadBench();
+    alert("矩阵完成：" + (d.all_pass ? "全部 PASS" : "存在 FAIL"));
+  } catch (err) { alert("重跑失败：" + err.message); }
+  finally { btn.disabled = false; btn.textContent = "重跑 1k–1M 矩阵"; }
+};
+
+loadHealth(); loadBatches(); loadBench();
+setInterval(() => { loadHealth(); loadBatches(); }, 5000);
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 #include "perf3.h"
+#include "p3_upper.h"
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -51,8 +52,10 @@ size_t p3_count_char(const char *s, int c) {
 }
 
 void p3_toupper_all(char *s) {
-    size_t n = p3_strlen(s);
-    for (size_t i = 0; i < n; i++) s[i] = (char)toupper((unsigned char)s[i]);
+    /* 性能任务收口：原逐字符 toupper 表查循环改为 p3_upper SIMD 内核，
+     * 语义不变（C locale 下仅 ASCII a-z -> A-Z），零堆分配。
+     * 长度仍由 p3_strlen 求一次，保持 C 字符串入口契约。 */
+    p3_upper_inplace(s, p3_strlen(s));
 }
 
 void p3_trim(char *s) {

@@ -1,6 +1,7 @@
 #ifndef PERF3_H
 #define PERF3_H
 #include <stddef.h>
+#include "p3_upper.h"
 
 size_t p3_strlen(const char *s);
 int    p3_strcmp(const char *a, const char *b);

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <stdio.h>
+#include <stdint.h>
 
 size_t p3_strlen(const char *s) {
     size_t n = 0;
@@ -190,4 +191,445 @@ unsigned p3_hash_djb2(const char *s) {
     size_t n = p3_strlen(s);
     for (size_t i = 0; i < n; i++) h = ((h << 5) + h) + (unsigned char)s[i];
     return h;
+}
+
+
+/* ================= 第二批 40 个 ================= */
+
+void p3_tolower_all(char *s) {
+    size_t n = p3_strlen(s);
+    for (size_t i = 0; i < n; i++) s[i] = (char)tolower((unsigned char)s[i]);
+}
+
+void p3_capitalize(char *s) {
+    if (s[0]) s[0] = (char)toupper((unsigned char)s[0]);
+    size_t n = p3_strlen(s);
+    for (size_t i = 1; i < n; i++) s[i] = (char)tolower((unsigned char)s[i]);
+}
+
+void p3_title_case(char *s) {
+    size_t n = p3_strlen(s);
+    int at_start = 1;
+    for (size_t i = 0; i < n; i++) {
+        if (isspace((unsigned char)s[i])) { at_start = 1; continue; }
+        s[i] = at_start ? (char)toupper((unsigned char)s[i]) : (char)tolower((unsigned char)s[i]);
+        at_start = 0;
+    }
+}
+
+int p3_casecmp(const char *a, const char *b) {
+    size_t n = p3_strlen(a), m = p3_strlen(b);
+    size_t k = n < m ? n : m;
+    for (size_t i = 0; i < k; i++) {
+        int x = tolower((unsigned char)a[i]), y = tolower((unsigned char)b[i]);
+        if (x != y) return x - y;
+    }
+    return (int)n - (int)m;
+}
+
+size_t p3_pad_left(char *s, size_t width, char fill) {
+    size_t n = p3_strlen(s);
+    if (n >= width) return n;
+    size_t pad = width - n;
+    for (size_t i = n + 1; i-- > 0;) s[i + pad] = s[i];
+    for (size_t i = 0; i < pad; i++) s[i] = fill;
+    return width;
+}
+
+size_t p3_pad_right(char *s, size_t width, char fill) {
+    size_t n = p3_strlen(s);
+    while (n < width) s[n++] = fill;
+    s[n] = 0;
+    return n;
+}
+
+size_t p3_center(char *s, size_t width, char fill) {
+    size_t n = p3_strlen(s);
+    if (n >= width) return n;
+    size_t total = width - n, left = total / 2, right = total - left;
+    for (size_t i = n + 1; i-- > 0;) s[i + left] = s[i];
+    for (size_t i = 0; i < left; i++) s[i] = fill;
+    size_t k = left + n;
+    for (size_t i = 0; i < right; i++) s[k + i] = fill;
+    s[left + n + right] = 0;
+    return width;
+}
+
+int p3_glob_match(const char *s, const char *pat) {
+    size_t ns = p3_strlen(s), np = p3_strlen(pat);
+    size_t i = 0, j = 0, star = (size_t)-1, mark = 0;
+    while (i < ns) {
+        if (j < np && (pat[j] == '?' || pat[j] == s[i])) { i++; j++; }
+        else if (j < np && pat[j] == '*') { star = j++; mark = i; }
+        else if (star != (size_t)-1) { j = star + 1; i = ++mark; }
+        else return 0;
+    }
+    while (j < np && pat[j] == '*') j++;
+    return j == np;
+}
+
+size_t p3_wildcard_count(const char *pat) {
+    size_t n = p3_strlen(pat), c = 0;
+    for (size_t i = 0; i < n; i++) if (pat[i] == '*' || pat[i] == '?') c++;
+    return c;
+}
+
+size_t p3_prefix_len(const char *a, const char *b) {
+    size_t n = p3_strlen(a), m = p3_strlen(b), k = 0;
+    while (k < n && k < m && a[k] == b[k]) k++;
+    return k;
+}
+
+size_t p3_levenshtein(const char *a, const char *b) {
+    size_t n = p3_strlen(a), m = p3_strlen(b);
+    size_t *p = (size_t *)malloc((m + 1) * sizeof(size_t));
+    size_t *q = (size_t *)malloc((m + 1) * sizeof(size_t));
+    if (!p || !q) { free(p); free(q); return 0; }
+    for (size_t j = 0; j <= m; j++) p[j] = j;
+    for (size_t i = 1; i <= n; i++) {
+        q[0] = i;
+        for (size_t j = 1; j <= m; j++) {
+            size_t c = p[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1);
+            if (p[j] + 1 < c) c = p[j] + 1;
+            if (q[j - 1] + 1 < c) c = q[j - 1] + 1;
+            q[j] = c;
+        }
+        size_t *t = p; p = q; q = t;
+    }
+    size_t r = p[m];
+    free(p); free(q);
+    return r;
+}
+
+size_t p3_hamming(const char *a, const char *b) {
+    size_t n = p3_strlen(a), m = p3_strlen(b), k = 0;
+    if (n != m) return (size_t)-1;
+    for (size_t i = 0; i < n; i++) if (a[i] != b[i]) k++;
+    return k;
+}
+
+size_t p3_split_n(const char *s, char sep, char **out, size_t cap, size_t max) {
+    size_t n = p3_strlen(s), k = 0, start = 0;
+    for (size_t i = 0; i <= n; i++) {
+        if (i == n || (s[i] == sep && k + 1 < max)) {
+            if (k >= cap) break;
+            size_t len = i - start;
+            char *p = (char *)malloc(len + 1);
+            if (!p) break;
+            memcpy(p, s + start, len);
+            p[len] = 0;
+            out[k++] = p;
+            start = i + 1;
+        }
+    }
+    return k;
+}
+
+size_t p3_split_lines(const char *s, char **out, size_t cap) {
+    size_t n = p3_strlen(s), k = 0, start = 0;
+    for (size_t i = 0; i <= n; i++) {
+        if (i == n || s[i] == '\n') {
+            if (k >= cap) break;
+            size_t len = i - start;
+            if (len && s[start + len - 1] == '\r') len--;
+            char *p = (char *)malloc(len + 1);
+            if (!p) break;
+            memcpy(p, s + start, len);
+            p[len] = 0;
+            out[k++] = p;
+            start = i + 1;
+        }
+    }
+    return k;
+}
+
+size_t p3_split_ws(const char *s, char **out, size_t cap) {
+    size_t n = p3_strlen(s), k = 0, i = 0;
+    while (i < n) {
+        while (i < n && isspace((unsigned char)s[i])) i++;
+        if (i >= n) break;
+        size_t st = i;
+        while (i < n && !isspace((unsigned char)s[i])) i++;
+        if (k >= cap) break;
+        size_t len = i - st;
+        char *p = (char *)malloc(len + 1);
+        if (!p) break;
+        memcpy(p, s + st, len);
+        p[len] = 0;
+        out[k++] = p;
+    }
+    return k;
+}
+
+size_t p3_tokenize(const char *s, const char *delims, char **out, size_t cap) {
+    size_t n = p3_strlen(s), k = 0, i = 0;
+    size_t nd = p3_strlen(delims);
+    while (i < n) {
+        int isd = 0;
+        for (size_t d = 0; d < nd; d++) if (s[i] == delims[d]) { isd = 1; break; }
+        if (isd) { i++; continue; }
+        size_t st = i;
+        while (i < n) {
+            int d2 = 0;
+            for (size_t d = 0; d < nd; d++) if (s[i] == delims[d]) { d2 = 1; break; }
+            if (d2) break;
+            i++;
+        }
+        if (k >= cap) break;
+        size_t len = i - st;
+        char *p = (char *)malloc(len + 1);
+        if (!p) break;
+        memcpy(p, s + st, len);
+        p[len] = 0;
+        out[k++] = p;
+    }
+    return k;
+}
+
+size_t p3_char_freq(const char *s, unsigned *freq) {
+    size_t n = p3_strlen(s);
+    for (int i = 0; i < 256; i++) freq[i] = 0;
+    for (size_t i = 0; i < n; i++) freq[(unsigned char)s[i]]++;
+    size_t d = 0;
+    for (int i = 0; i < 256; i++) if (freq[i]) d++;
+    return d;
+}
+
+size_t p3_word_freq(const char *s, char words[][32], unsigned *freq, size_t cap) {
+    char *tok[256];
+    size_t nt = p3_split_ws(s, tok, 256), m = 0;
+    for (size_t i = 0; i < nt; i++) {
+        size_t f = m;
+        for (size_t j = 0; j < m; j++) if (p3_strcmp(words[j], tok[i]) == 0) { f = j; break; }
+        if (f == m) {
+            if (m >= cap) { free(tok[i]); continue; }
+            size_t l = p3_strlen(tok[i]);
+            if (l > 31) l = 31;
+            memcpy(words[m], tok[i], l);
+            words[m][l] = 0;
+            freq[m] = 1;
+            m++;
+        } else freq[f]++;
+        free(tok[i]);
+    }
+    return m;
+}
+
+size_t p3_escape_html(const char *s, char *out, size_t cap) {
+    size_t n = p3_strlen(s), k = 0;
+    for (size_t i = 0; i < n; i++) {
+        const char *rep = 0;
+        if (s[i] == '<') rep = "&lt;";
+        else if (s[i] == '>') rep = "&gt;";
+        else if (s[i] == '&') rep = "&amp;";
+        else if (s[i] == '"') rep = "&quot;";
+        if (rep) {
+            size_t l = p3_strlen(rep);
+            for (size_t r = 0; r < l && k + 1 < cap; r++) out[k++] = rep[r];
+        } else if (k + 1 < cap) out[k++] = s[i];
+    }
+    if (cap) out[k < cap ? k : cap - 1] = 0;
+    return k;
+}
+
+size_t p3_unescape_html(const char *s, char *out, size_t cap) {
+    size_t n = p3_strlen(s), k = 0, i = 0;
+    while (i < n && k + 1 < cap) {
+        if (s[i] == '&') {
+            if (!strncmp(s + i, "&lt;", 4)) { out[k++] = '<'; i += 4; continue; }
+            if (!strncmp(s + i, "&gt;", 4)) { out[k++] = '>'; i += 4; continue; }
+            if (!strncmp(s + i, "&amp;", 5)) { out[k++] = '&'; i += 5; continue; }
+            if (!strncmp(s + i, "&quot;", 6)) { out[k++] = '"'; i += 6; continue; }
+        }
+        out[k++] = s[i++];
+    }
+    if (cap) out[k < cap ? k : cap - 1] = 0;
+    return k;
+}
+
+size_t p3_url_encode(const char *s, char *out, size_t cap) {
+    static const char HX[] = "0123456789ABCDEF";
+    size_t n = p3_strlen(s), k = 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        int safe = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~';
+        if (safe) { if (k + 1 < cap) out[k++] = (char)c; }
+        else {
+            if (k + 3 >= cap) break;
+            out[k++] = '%';
+            out[k++] = HX[c >> 4];
+            out[k++] = HX[c & 15];
+        }
+    }
+    if (cap) out[k < cap ? k : cap - 1] = 0;
+    return k;
+}
+
+static int uhex(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+size_t p3_url_decode(const char *s, char *out, size_t cap) {
+    size_t n = p3_strlen(s), k = 0, i = 0;
+    while (i < n && k + 1 < cap) {
+        if (s[i] == '%' && i + 2 < n) {
+            int h = uhex(s[i + 1]), l = uhex(s[i + 2]);
+            if (h >= 0 && l >= 0) { out[k++] = (char)((h << 4) | l); i += 3; continue; }
+        }
+        out[k++] = s[i++];
+    }
+    if (cap) out[k < cap ? k : cap - 1] = 0;
+    return k;
+}
+
+void p3_rot13(char *s) {
+    size_t n = p3_strlen(s);
+    for (size_t i = 0; i < n; i++) {
+        char c = s[i];
+        if (c >= 'a' && c <= 'z') s[i] = (char)('a' + (c - 'a' + 13) % 26);
+        else if (c >= 'A' && c <= 'Z') s[i] = (char)('A' + (c - 'A' + 13) % 26);
+    }
+}
+
+size_t p3_b64_encode_str(const char *s, char *out, size_t cap) {
+    static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t n = p3_strlen(s), k = 0;
+    for (size_t i = 0; i < n; i += 3) {
+        uint32_t v = (uint32_t)(unsigned char)s[i] << 16;
+        if (i + 1 < n) v |= (uint32_t)(unsigned char)s[i + 1] << 8;
+        if (i + 2 < n) v |= (uint32_t)(unsigned char)s[i + 2];
+        if (k + 4 >= cap) break;
+        out[k++] = B64[(v >> 18) & 63];
+        out[k++] = B64[(v >> 12) & 63];
+        out[k++] = (i + 1 < n) ? B64[(v >> 6) & 63] : '=';
+        out[k++] = (i + 2 < n) ? B64[v & 63] : '=';
+    }
+    if (cap) out[k < cap ? k : cap - 1] = 0;
+    return k;
+}
+
+int p3_is_number(const char *s) {
+    size_t n = p3_strlen(s);
+    if (!n) return 0;
+    size_t i = 0;
+    if (s[0] == '-' || s[0] == '+') i = 1;
+    int dot = 0, dig = 0;
+    for (; i < n; i++) {
+        if (s[i] == '.') { if (dot) return 0; dot = 1; }
+        else if (isdigit((unsigned char)s[i])) dig = 1;
+        else return 0;
+    }
+    return dig;
+}
+
+int p3_is_alpha(const char *s) {
+    size_t n = p3_strlen(s);
+    if (!n) return 0;
+    for (size_t i = 0; i < n; i++) if (!isalpha((unsigned char)s[i])) return 0;
+    return 1;
+}
+
+int p3_is_upper(const char *s) {
+    size_t n = p3_strlen(s);
+    int has = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (isalpha((unsigned char)s[i])) { has = 1; if (!isupper((unsigned char)s[i])) return 0; }
+    }
+    return has;
+}
+
+int p3_is_lower(const char *s) {
+    size_t n = p3_strlen(s);
+    int has = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (isalpha((unsigned char)s[i])) { has = 1; if (!islower((unsigned char)s[i])) return 0; }
+    }
+    return has;
+}
+
+int p3_strip_prefix(char *s, const char *prefix) {
+    size_t np = p3_strlen(prefix), n = p3_strlen(s);
+    if (np > n || strncmp(s, prefix, np) != 0) return 0;
+    for (size_t i = 0; i + np <= n; i++) s[i] = s[i + np];
+    return 1;
+}
+
+int p3_strip_suffix(char *s, const char *suffix) {
+    size_t n = p3_strlen(s), m = p3_strlen(suffix);
+    if (m > n || strncmp(s + n - m, suffix, m) != 0) return 0;
+    s[n - m] = 0;
+    return 1;
+}
+
+size_t p3_repeat(const char *s, size_t times, char *out, size_t cap) {
+    size_t n = p3_strlen(s), k = 0;
+    for (size_t t = 0; t < times; t++)
+        for (size_t i = 0; i < n && k + 1 < cap; i++) out[k++] = s[i];
+    if (cap) out[k < cap ? k : cap - 1] = 0;
+    return k;
+}
+
+size_t p3_reverse_words(char *s) {
+    char *tok[256];
+    size_t nt = p3_split_ws(s, tok, 256);
+    size_t k = 0, cap = p3_strlen(s) + 1;
+    for (size_t i = nt; i-- > 0;) {
+        size_t l = p3_strlen(tok[i]);
+        for (size_t j = 0; j < l && k + 1 < cap; j++) s[k++] = tok[i][j];
+        if (i && k + 1 < cap) s[k++] = ' ';
+        free(tok[i]);
+    }
+    s[k] = 0;
+    return k;
+}
+
+size_t p3_append(char *dst, size_t cap, const char *src) {
+    size_t n = p3_strlen(dst), m = p3_strlen(src), k = 0;
+    while (k < m && n + k + 1 < cap) { dst[n + k] = src[k]; k++; }
+    dst[n + k] = 0;
+    return n + k;
+}
+
+size_t p3_insert(char *dst, size_t cap, size_t at, const char *src) {
+    size_t n = p3_strlen(dst), m = p3_strlen(src);
+    if (at > n) at = n;
+    if (n + m + 1 > cap) m = cap > n + at + 1 ? cap - n - 1 : 0;
+    for (size_t i = n + 1; i-- > at;) dst[i + m] = dst[i];
+    for (size_t i = 0; i < m; i++) dst[at + i] = src[i];
+    return n + m;
+}
+
+size_t p3_erase(char *s, size_t at, size_t len) {
+    size_t n = p3_strlen(s);
+    if (at >= n) return n;
+    if (at + len > n) len = n - at;
+    for (size_t i = at; i + len <= n; i++) s[i] = s[i + len];
+    return n - len;
+}
+
+size_t p3_replace_all(char *s, size_t cap, const char *from, const char *to) {
+    size_t lf = p3_strlen(from), lt = p3_strlen(to);
+    if (!lf) return p3_strlen(s);
+    size_t n = p3_strlen(s), k = 0;
+    char *tmp = (char *)malloc(cap);
+    if (!tmp) return n;
+    for (size_t i = 0; i < n; ) {
+        if (i + lf <= n && strncmp(s + i, from, lf) == 0) {
+            if (k + lt + 1 > cap) break;
+            memcpy(tmp + k, to, lt);
+            k += lt;
+            i += lf;
+        } else {
+            if (k + 2 > cap) break;
+            tmp[k++] = s[i++];
+        }
+    }
+    tmp[k] = 0;
+    memcpy(s, tmp, k + 1);
+    free(tmp);
+    return k;
 }

@@ -495,23 +495,6 @@ void p3_rot13(char *s) {
     }
 }
 
-size_t p3_b64_encode_str(const char *s, char *out, size_t cap) {
-    static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    size_t n = p3_strlen(s), k = 0;
-    for (size_t i = 0; i < n; i += 3) {
-        uint32_t v = (uint32_t)(unsigned char)s[i] << 16;
-        if (i + 1 < n) v |= (uint32_t)(unsigned char)s[i + 1] << 8;
-        if (i + 2 < n) v |= (uint32_t)(unsigned char)s[i + 2];
-        if (k + 4 >= cap) break;
-        out[k++] = B64[(v >> 18) & 63];
-        out[k++] = B64[(v >> 12) & 63];
-        out[k++] = (i + 1 < n) ? B64[(v >> 6) & 63] : '=';
-        out[k++] = (i + 2 < n) ? B64[v & 63] : '=';
-    }
-    if (cap) out[k < cap ? k : cap - 1] = 0;
-    return k;
-}
-
 int p3_is_number(const char *s) {
     size_t n = p3_strlen(s);
     if (!n) return 0;

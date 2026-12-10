@@ -58,6 +58,12 @@ size_t p3_unescape_html(const char *s, char *out, size_t cap);
 size_t p3_url_encode(const char *s, char *out, size_t cap);
 size_t p3_url_decode(const char *s, char *out, size_t cap);
 void   p3_rot13(char *s);
+
+/*
+ * 标准 Base64 编码（RFC 4648，带 '=' 填充）。
+ * p3_b64_encode_str 为原有 C 字符串接口（到第一个 NUL 截止），实现已换成
+ * SIMD 内核；按字节处理的接口见 p3_b64.h。定义在 src/p3_b64.c。
+ */
 size_t p3_b64_encode_str(const char *s, char *out, size_t cap);
 
 /* ---- 第二批：判定 ---- */

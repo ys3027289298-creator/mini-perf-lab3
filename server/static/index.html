@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>报文限段切分 · 段数看板</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, "Segoe UI", "PingFang SC",
+         "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2329; }
+  header { background: #14304a; color: #fff; padding: 14px 22px; display: flex;
+           align-items: center; gap: 14px; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  #health { font-size: 12px; padding: 2px 10px; border-radius: 999px;
+            background: #2e7d32; }
+  #health.bad { background: #c62828; }
+  main { max-width: 1080px; margin: 18px auto; padding: 0 18px; display: grid;
+         grid-template-columns: 380px 1fr; gap: 16px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: #fff; border: 1px solid #e3e6eb; border-radius: 10px;
+          padding: 16px; box-shadow: 0 1px 2px rgba(20,48,74,.05); }
+  .card h2 { font-size: 14px; margin: 0 0 12px; color: #14304a; }
+  label { display: block; font-size: 12px; color: #5a6472; margin: 10px 0 4px; }
+  textarea, input[type=text], input[type=number] {
+    width: 100%; border: 1px solid #cfd6e0; border-radius: 6px; padding: 8px 10px;
+    font: inherit; background: #fbfcfe; }
+  textarea { min-height: 110px; resize: vertical; font-family: ui-monospace,
+             SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  button { margin-top: 14px; width: 100%; border: 0; border-radius: 7px;
+           padding: 10px 14px; background: #1f6feb; color: #fff; font-size: 14px;
+           cursor: pointer; }
+  button.secondary { background: #eef2f7; color: #14304a; margin-top: 8px; }
+  button:hover { filter: brightness(1.05); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #edf0f4; }
+  th { color: #6b7480; font-weight: 600; font-size: 12px; }
+  tr.msg { cursor: pointer; }
+  tr.msg:hover { background: #f0f6ff; }
+  tr.msg.selected { background: #e3efff; }
+  .badge { display: inline-block; min-width: 26px; text-align: center;
+           background: #e8f0fe; color: #174ea6; border-radius: 999px;
+           padding: 1px 9px; font-weight: 600; }
+  .muted { color: #8a93a0; font-size: 12px; }
+  #result, #segments { margin-top: 12px; font-size: 12.5px; }
+  .kv { display: grid; grid-template-columns: 96px 1fr; gap: 3px 10px;
+        margin-bottom: 8px; }
+  .kv .k { color: #6b7480; }
+  .seg { border: 1px solid #e3e6eb; border-radius: 6px; padding: 6px 10px;
+         margin: 6px 0; background: #fbfcfe; }
+  .seg .idx { color: #1f6feb; font-weight: 600; }
+  .seg pre { margin: 4px 0 0; white-space: pre-wrap; word-break: break-all;
+             font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .err { color: #c62828; }
+  .ok { color: #2e7d32; }
+  .scroll { max-height: 340px; overflow: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>报文限段切分 · 段数看板</h1>
+  <span id="health">检查中…</span>
+  <span class="muted" style="color:#bcd">段数落 messages 表，段对象进对象存储</span>
+</header>
+<main>
+  <section class="card">
+    <h2>提交一条报文</h2>
+    <label for="payload">报文内容</label>
+    <textarea id="payload">k0,k1,k2,k3,k4,k5,k6,k7</textarea>
+    <div class="row">
+      <div>
+        <label for="sep">分隔符（单字符）</label>
+        <input id="sep" type="text" value=",">
+      </div>
+      <div>
+        <label for="maxseg">段数上限</label>
+        <input id="maxseg" type="number" min="1" value="4">
+      </div>
+    </div>
+    <button id="submit">切分并入库</button>
+    <button class="secondary" id="reload">刷新报文列表</button>
+    <div id="result"></div>
+  </section>
+
+  <section class="card">
+    <h2>报文表（前端按接口看每条报文切了几段）</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>message_id</th><th>段数</th><th>上限</th>
+          <th>长度</th><th>入库时间</th></tr></thead>
+        <tbody id="msgs"><tr><td colspan="5" class="muted">加载中…</td></tr></tbody>
+      </table>
+    </div>
+    <div id="segments"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+function esc(s) { return String(s).replace(/[&<>"]/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+async function checkHealth() {
+  try {
+    const r = await fetch('/api/health');
+    const d = await r.json();
+    $('health').textContent = d.ok ? '服务正常' : '异常';
+    $('health').className = d.ok ? '' : 'bad';
+  } catch (e) {
+    $('health').textContent = '服务不可达'; $('health').className = 'bad';
+  }
+}
+
+async function loadMessages(selectId) {
+  const r = await fetch('/api/messages?limit=100');
+  const d = await r.json();
+  const tb = $('msgs');
+  if (!d.messages.length) {
+    tb.innerHTML = '<tr><td colspan="5" class="muted">还没有报文</td></tr>';
+    return;
+  }
+  tb.innerHTML = d.messages.map(m => `
+    <tr class="msg${m.message_id === selectId ? ' selected' : ''}" data-id="${esc(m.message_id)}">
+      <td>${esc(m.message_id)}</td>
+      <td><span class="badge">${m.segment_count}</span></td>
+      <td>${m.max_segments}</td>
+      <td>${m.payload_len}</td>
+      <td class="muted">${esc(m.created_at || '')}</td>
+    </tr>`).join('');
+  tb.querySelectorAll('tr.msg').forEach(tr =>
+    tr.addEventListener('click', () => loadSegments(tr.dataset.id)));
+  if (selectId) loadSegments(selectId);
+}
+
+async function loadSegments(mid) {
+  $('segments').innerHTML = '<div class="muted">加载段元数据…</div>';
+  const [meta, segs] = await Promise.all([
+    fetch('/api/messages/' + encodeURIComponent(mid)).then(r => r.json()),
+    fetch('/api/messages/' + encodeURIComponent(mid) + '/segments').then(r => r.json()),
+  ]);
+  let html = `<h2 style="margin-top:16px">${esc(mid)} 的 ${segs.segments.length} 个段
+      <span class="muted">（${meta.segment_count} 段落库）</span></h2>`;
+  for (const s of segs.segments) {
+    let preview = '';
+    try {
+      const r = await fetch(`/api/messages/${encodeURIComponent(mid)}/segments/${s.idx}`);
+      const buf = await r.arrayBuffer();
+      const text = new TextDecoder('utf-8').decode(buf).slice(0, 120);
+      preview = esc(text) + (buf.byteLength > 120 ? ' …' : '');
+    } catch (e) { preview = '<span class="err">读取失败</span>'; }
+    html += `<div class="seg"><span class="idx">#${s.idx}</span>
+        <span class="muted">${s.length} B · ${esc(s.object_key)}</span>
+        <pre>${preview || '(空段)'}</pre></div>`;
+  }
+  $('segments').innerHTML = html;
+}
+
+$('submit').addEventListener('click', async () => {
+  const payload = $('payload').value;
+  const sep = $('sep').value;
+  const max_segments = parseInt($('maxseg').value, 10);
+  $('result').innerHTML = '<span class="muted">切分中…</span>';
+  try {
+    const r = await fetch('/api/messages', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({payload, sep, max_segments})
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    const m = d.marshal || {};
+    $('result').innerHTML = `
+      <div class="kv">
+        <div class="k">message_id</div><div>${esc(d.message_id)}</div>
+        <div class="k">段数</div><div class="ok"><b>${d.segment_count}</b>
+          （上限 ${d.max_segments}）</div>
+        <div class="k">耗时</div><div>${d.elapsed_us} µs（服务层含入库/上传）</div>
+        <div class="k">封送</div><div>内核调用 ${m.kernel_calls} 次，
+          整串 ${m.whole_string_bytes} B 一次入边界，逐段封送 ${m.per_segment_crossings} 次，
+          crossings=${m.marshal_crossings}</div>
+      </div>
+      <div class="muted">${d.segment_count} 个段已写入对象存储；段数已落 messages 表。</div>`;
+    await loadMessages(d.message_id);
+  } catch (e) {
+    $('result').innerHTML = '<span class="err">失败：' + esc(e.message) + '</span>';
+  }
+});
+
+$('reload').addEventListener('click', () => loadMessages());
+checkHealth();
+loadMessages();
+setInterval(checkHealth, 15000);
+</script>
+</body>
+</html>

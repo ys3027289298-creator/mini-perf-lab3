@@ -80,3 +80,36 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+
+# ---- 快速百分号编码（长度显式，允许内嵌 NUL） ----
+_LIB.p3_url_encode_fast.argtypes = [ctypes.c_char_p, _SZ, ctypes.c_char_p, _SZ]
+_LIB.p3_url_encode_fast.restype = _SZ
+_LIB.p3_url_decode_fast.argtypes = [ctypes.c_char_p, _SZ, ctypes.c_char_p, _SZ]
+_LIB.p3_url_decode_fast.restype = _SZ
+_LIB.p3_url_encoded_len.argtypes = [ctypes.c_char_p, _SZ]
+_LIB.p3_url_encoded_len.restype = _SZ
+
+
+def url_encode(data: bytes) -> bytes:
+    """百分号编码：保留 A-Za-z0-9-_.~，其余转 %XX（大写）。支持内嵌 NUL。"""
+    if not isinstance(data, (bytes, bytearray)):
+        raise TypeError("url_encode 需要 bytes 输入")
+    n = len(data)
+    buf = _alloc(3 * n + 64)
+    k = _LIB.p3_url_encode_fast(bytes(data), n, buf, 3 * n + 64)
+    return buf.raw[:k]
+
+
+def url_decode(data: bytes) -> bytes:
+    """url_encode 的逆操作；非法 % 转义按字面保留。"""
+    if not isinstance(data, (bytes, bytearray)):
+        raise TypeError("url_decode 需要 bytes 输入")
+    n = len(data)
+    buf = _alloc(n + 1)
+    k = _LIB.p3_url_decode_fast(bytes(data), n, buf, n + 1)
+    return buf.raw[:k]
+
+
+def url_encoded_len(data: bytes) -> int:
+    """编码后所需字节数（不含结尾 NUL）。"""
+    return _LIB.p3_url_encoded_len(bytes(data), len(data))

@@ -1,4 +1,5 @@
 #include "perf3.h"
+#include "p3_fast_url.h"
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -447,43 +448,13 @@ size_t p3_unescape_html(const char *s, char *out, size_t cap) {
     return k;
 }
 
+/* 薄包装：保留旧的 NUL 结尾字符串接口，实现走长度显式的快速版（同一套编解码）。 */
 size_t p3_url_encode(const char *s, char *out, size_t cap) {
-    static const char HX[] = "0123456789ABCDEF";
-    size_t n = p3_strlen(s), k = 0;
-    for (size_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
-        int safe = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
-                || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~';
-        if (safe) { if (k + 1 < cap) out[k++] = (char)c; }
-        else {
-            if (k + 3 >= cap) break;
-            out[k++] = '%';
-            out[k++] = HX[c >> 4];
-            out[k++] = HX[c & 15];
-        }
-    }
-    if (cap) out[k < cap ? k : cap - 1] = 0;
-    return k;
-}
-
-static int uhex(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    return -1;
+    return p3_url_encode_fast(s, p3_strlen(s), out, cap);
 }
 
 size_t p3_url_decode(const char *s, char *out, size_t cap) {
-    size_t n = p3_strlen(s), k = 0, i = 0;
-    while (i < n && k + 1 < cap) {
-        if (s[i] == '%' && i + 2 < n) {
-            int h = uhex(s[i + 1]), l = uhex(s[i + 2]);
-            if (h >= 0 && l >= 0) { out[k++] = (char)((h << 4) | l); i += 3; continue; }
-        }
-        out[k++] = s[i++];
-    }
-    if (cap) out[k < cap ? k : cap - 1] = 0;
-    return k;
+    return p3_url_decode_fast(s, p3_strlen(s), out, cap);
 }
 
 void p3_rot13(char *s) {

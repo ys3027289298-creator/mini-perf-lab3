@@ -22,6 +22,18 @@ long   p3_find(const char *h, const char *n);
 void   p3_replace_char(char *s, int from, int to);
 size_t p3_rle_encode(const char *s, char *out, size_t cap);
 size_t p3_rle_decode(const char *s, char *out, size_t cap);
+
+/* ---- 第三批：高性能游程解码（带长度，二进制安全） ---- */
+/* 纯计算解码后的字节数；run 为 0 的段贡献 0 字节，自然跳过。返回 (size_t)-1 表示格式非法。 */
+size_t p3_rle_dst_len(const unsigned char *src, size_t n);
+/* 解码到调用方提供的缓冲；返回写入字节数，cap 不足返回 (size_t)-1。 */
+size_t p3_rle_decode_n(const unsigned char *src, size_t n, unsigned char *out, size_t cap);
+/* 一次调用内完成 算长->精确分配->解码；*out_len 带回长度，失败返回 NULL。调用方用 p3_free 释放。 */
+unsigned char *p3_rle_decode_alloc(const unsigned char *src, size_t n, size_t *out_len);
+/* 释放 p3_rle_decode_alloc 返回的缓冲。 */
+void p3_free(void *p);
+/* 返回 p3_rle_decode_alloc 缓冲在分配器里的实际占用字节数（用于内存验收）。 */
+size_t p3_usable_size(void *p);
 unsigned p3_hash_fnv(const char *s);
 unsigned p3_hash_djb2(const char *s);
 

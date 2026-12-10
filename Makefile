@@ -4,6 +4,11 @@ MODE ?= plain
 CFLAGS := $(BASE)
 LDFLAGS :=
 
+ifeq ($(MODE),asan)
+CFLAGS := $(BASE) -O1 -fsanitize=address,undefined
+LDFLAGS := -fsanitize=address,undefined
+endif
+
 all: build/$(MODE)/libperf3.so build/$(MODE)/test_perf3
 
 build/$(MODE):
@@ -21,10 +26,16 @@ build/$(MODE)/test_perf3: tests/test_perf3.c build/$(MODE)/perf3.o | build/$(MOD
 test: all
 	./build/$(MODE)/test_perf3
 
+test-rle:
+	python3 bench/../tests/test_rle_py.py
+
 bench: all
 	python3 bench/bench.py
+
+bench-rle: all
+	python3 bench/bench_rle.py
 
 clean:
 	rm -rf build
 
-.PHONY: all test bench clean
+.PHONY: all test test-rle bench bench-rle clean

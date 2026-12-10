@@ -3,3 +3,7 @@ build/
 *.so
 *.d
 __pycache__/
+bench/route.db
+bench/route.db-journal
+bench/last_run.json
+bench/c_latency.json

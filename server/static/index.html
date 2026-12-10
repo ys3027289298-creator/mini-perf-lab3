@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tokx 检索分词服务</title>
+<style>
+  :root {
+    --bg:#0f1420; --panel:#1a2233; --panel2:#212c42; --line:#2c3a57;
+    --txt:#e8edf7; --muted:#9aa8c7; --accent:#5b9dff; --accent2:#37d0a3;
+    --warn:#ffb454; --err:#ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+         background:linear-gradient(180deg,#0d1220,#11182a 240px); color:var(--txt); }
+  header { padding:22px 28px 10px; }
+  h1 { margin:0 0 4px; font-size:22px; letter-spacing:.5px; }
+  .sub { color:var(--muted); font-size:13px; }
+  .badge { display:inline-block; margin-left:8px; padding:1px 9px; border-radius:999px;
+           background:rgba(55,208,163,.14); color:var(--accent2); border:1px solid rgba(55,208,163,.35);
+           font-size:12px; vertical-align:middle; }
+  main { max-width:1180px; margin:0 auto; padding:12px 28px 48px; display:grid;
+         grid-template-columns: 420px 1fr; gap:18px; align-items:start; }
+  @media (max-width:960px){ main { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px;
+          padding:18px; box-shadow:0 10px 30px rgba(0,0,0,.25); }
+  .card h2 { margin:0 0 12px; font-size:15px; color:#cdd8f2; }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  input[type=text], textarea { width:100%; background:var(--bg); border:1px solid var(--line);
+          color:var(--txt); border-radius:9px; padding:9px 11px; font:inherit; }
+  textarea { min-height:150px; resize:vertical; }
+  input:focus, textarea:focus { outline:none; border-color:var(--accent); }
+  .row { display:flex; gap:10px; }
+  .row > div { flex:1; }
+  button { cursor:pointer; border:0; border-radius:9px; padding:10px 16px; font-size:14px;
+           background:var(--accent); color:#08111f; font-weight:600; transition:transform .05s, opacity .2s; }
+  button:hover { opacity:.92; }
+  button:active { transform:translateY(1px); }
+  button.ghost { background:var(--panel2); color:var(--txt); border:1px solid var(--line); font-weight:500; }
+  button.small { padding:5px 10px; font-size:12px; border-radius:7px; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .actions { margin-top:14px; display:flex; gap:10px; align-items:center; }
+  #msg { font-size:13px; margin-top:10px; min-height:20px; }
+  .ok { color:var(--accent2); } .err { color:var(--err); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; font-size:12px; white-space:nowrap; }
+  td.num { font-variant-numeric:tabular-nums; text-align:right; }
+  .count { display:inline-block; min-width:34px; text-align:center; padding:2px 9px; border-radius:999px;
+           background:rgba(91,157,255,.16); color:#9cc2ff; font-weight:700; }
+  .muted { color:var(--muted); }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; }
+  #wordsPanel { margin-top:16px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; max-height:260px; overflow:auto;
+           padding:10px; background:var(--bg); border:1px solid var(--line); border-radius:10px; }
+  .chip { padding:2px 9px; border-radius:999px; background:var(--panel2); border:1px solid var(--line);
+          font-size:12.5px; }
+  .empty { color:var(--muted); padding:14px; text-align:center; }
+  .stats { display:flex; gap:18px; margin-bottom:12px; flex-wrap:wrap; }
+  .stat { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px 14px; }
+  .stat b { font-size:18px; color:var(--accent2); }
+  .stat span { display:block; font-size:11px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>tokx 检索分词服务 <span class="badge" id="implBadge">kernel: …</span></h1>
+  <div class="sub">多分隔符集合 · SIMD 单趟扫描 · 整串两次封送 · 词数落 SQLite 检索表 · 词块入对象存储</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>切分并入库</h2>
+    <label for="title">标题（可选）</label>
+    <input id="title" type="text" placeholder="例如：检索链路压测样本 01">
+    <label for="docid">文档 ID（可选，留空自动生成）</label>
+    <input id="docid" type="text" placeholder="自动生成">
+    <label for="text">待切分文本</label>
+    <textarea id="text">分词在检索链路上排第一。一条 3600 字符的串走它只要约 0.3 微秒；分隔符从两个加到八个，耗时几乎不变。切出来的词与逐个字符判定完全一致，连续分隔符不产生空词。</textarea>
+    <label for="delims">分隔符集合（字节/ASCII 走 C 内核；含中文标点走逐码点路径）</label>
+    <input id="delims" type="text" value=" ,;|:.!?">
+    <div class="actions">
+      <button id="submitBtn">切分 · 写库 · 存对象</button>
+      <button class="ghost" id="resetBtn" type="button">重置示例</button>
+    </div>
+    <div id="msg"></div>
+  </section>
+
+  <section class="card">
+    <h2>检索表 retrieval_docs（前端按接口看每条切了多少）</h2>
+    <div class="stats">
+      <div class="stat"><b id="statDocs">0</b><span>文档数</span></div>
+      <div class="stat"><b id="statWords">0</b><span>词数合计</span></div>
+      <div class="stat"><b id="statLast">-</b><span>最近入库</span></div>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr>
+          <th>ID</th><th>标题</th><th class="num">字符</th><th class="num">词数</th>
+          <th>分隔符</th><th>格式</th><th>时间</th><th></th>
+        </tr></thead>
+        <tbody id="docRows"><tr><td colspan="8" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+    <div id="wordsPanel"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const SAMPLE = "分词在检索链路上排第一。一条 3600 字符的串走它只要约 0.3 微秒；分隔符从两个加到八个，耗时几乎不变。切出来的词与逐个字符判定完全一致，连续分隔符不产生空词。";
+
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  let body = null;
+  try { body = await r.json(); } catch(e) { /* non-json */ }
+  if (!r.ok) throw new Error((body && body.error) || ("HTTP " + r.status));
+  return body;
+}
+
+async function loadHealth(){
+  try {
+    const h = await api("/api/health");
+    $("implBadge").textContent = "kernel: " + h.impl;
+  } catch(e){ $("implBadge").textContent = "kernel: offline"; }
+}
+
+async function loadDocs(){
+  const data = await api("/api/documents");
+  const docs = data.documents || [];
+  const rows = $("docRows");
+  $("statDocs").textContent = docs.length;
+  $("statWords").textContent = docs.reduce((a,d)=>a+(d.word_count|0),0);
+  $("statLast").textContent = docs[0] ? esc(docs[0].created_at) : "-";
+  if (!docs.length){
+    rows.innerHTML = '<tr><td colspan="8" class="empty">还没有文档，左侧提交一条试试。</td></tr>';
+    return;
+  }
+  rows.innerHTML = docs.map(d => `
+    <tr>
+      <td class="mono">${esc(d.id)}</td>
+      <td>${esc(d.title || "—")}</td>
+      <td class="num">${d.char_len}</td>
+      <td class="num"><span class="count">${d.word_count}</span></td>
+      <td class="mono">${esc(d.delim_set)}</td>
+      <td class="mono muted">${esc(d.object_fmt)}</td>
+      <td class="muted">${esc(d.created_at)}</td>
+      <td><button class="small ghost" data-words="${esc(d.id)}">看词</button></td>
+    </tr>`).join("");
+  rows.querySelectorAll("button[data-words]").forEach(b =>
+    b.addEventListener("click", () => showWords(b.getAttribute("data-words"))));
+}
+
+async function showWords(id){
+  const panel = $("wordsPanel");
+  panel.innerHTML = '<div class="empty">加载词表…</div>';
+  try {
+    const data = await api("/api/documents/" + encodeURIComponent(id) + "/words");
+    const words = data.words || [];
+    panel.innerHTML = `<h2 style="margin-top:14px">文档 <span class="mono">${esc(id)}</span> 的 ${data.word_count} 个词
+        <span class="muted mono" style="font-size:12px">(${esc(data.object_fmt)})</span></h2>
+      <div class="chips">${words.map(w => `<span class="chip">${esc(w)}</span>`).join("")}</div>`;
+  } catch(e){
+    panel.innerHTML = '<div class="empty err">加载失败：' + esc(e.message) + "</div>";
+  }
+}
+
+$("submitBtn").addEventListener("click", async () => {
+  const btn = $("submitBtn");
+  btn.disabled = true;
+  const msg = $("msg");
+  msg.className = ""; msg.textContent = "切分中…";
+  try {
+    const body = { text: $("text").value, delimiters: $("delims").value };
+    if ($("title").value.trim()) body.title = $("title").value.trim();
+    if ($("docid").value.trim()) body.id = $("docid").value.trim();
+    const res = await api("/api/documents", {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(body)
+    });
+    const d = res.document;
+    msg.className = "ok";
+    msg.textContent = `已入库 ${d.id}：${d.word_count} 词 / ${d.char_len} 字符，对象 ${d.object_key}（${d.stored_bytes} B）`;
+    $("docid").value = "";
+    await loadDocs();
+    showWords(d.id);
+  } catch(e){
+    msg.className = "err";
+    msg.textContent = "失败：" + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("resetBtn").addEventListener("click", () => { $("text").value = SAMPLE; });
+
+loadHealth();
+loadDocs().catch(e => { $("docRows").innerHTML =
+  '<tr><td colspan="8" class="empty err">列表加载失败：' + esc(e.message) + "</td></tr>"; });
+</script>
+</body>
+</html>

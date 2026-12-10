@@ -1,5 +1,8 @@
+# 构建产物
 build/
 *.o
 *.so
 *.d
 __pycache__/
+# 服务运行时数据（SQLite 检索表 + 本地对象存储目录）
+var/

@@ -55,6 +55,12 @@ size_t p3_word_freq(const char *s, char words[][32], unsigned *freq, size_t cap)
 /* ---- 第二批：转义与编码 ---- */
 size_t p3_escape_html(const char *s, char *out, size_t cap);
 size_t p3_unescape_html(const char *s, char *out, size_t cap);
+/* 五实体高性能还原内核（src/unescape_html.c，长度显式、SSE2、零堆分配） */
+size_t p3_unescape_html_n(const char *s, size_t n, char *out, size_t cap);
+size_t p3_unescape_html_len_n(const char *s, size_t n);
+int    p3_unescape_html_has_n(const char *s, size_t n);
+/* 仓库最初的四实体 strncmp 朴素实现，仅作 A/B 教学基线 */
+size_t p3_unescape_html_legacy(const char *s, char *out, size_t cap);
 size_t p3_url_encode(const char *s, char *out, size_t cap);
 size_t p3_url_decode(const char *s, char *out, size_t cap);
 void   p3_rot13(char *s);

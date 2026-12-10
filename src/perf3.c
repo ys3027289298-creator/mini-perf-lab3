@@ -432,7 +432,9 @@ size_t p3_escape_html(const char *s, char *out, size_t cap) {
     return k;
 }
 
-size_t p3_unescape_html(const char *s, char *out, size_t cap) {
+/* 旧的四实体朴素还原（每次 strncmp 链、NUL 结尾扫描），保留为 A/B 基线；
+ * 产品路径使用 src/unescape_html.c 的五实体 SSE2 内核 p3_unescape_html。 */
+size_t p3_unescape_html_legacy(const char *s, char *out, size_t cap) {
     size_t n = p3_strlen(s), k = 0, i = 0;
     while (i < n && k + 1 < cap) {
         if (s[i] == '&') {

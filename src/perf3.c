@@ -55,15 +55,42 @@ void p3_toupper_all(char *s) {
     for (size_t i = 0; i < n; i++) s[i] = (char)toupper((unsigned char)s[i]);
 }
 
+/* 空白判定与 C 语言环境下的 isspace 一致（空格与 \t\n\v\f\r），
+ * 但不受 locale 影响。 */
+static int p3_is_space(unsigned char c) {
+    return c == ' ' || (unsigned)(c - '\t') < 5u;
+}
+
+/* 从尾部往回跳过空白。 */
+static size_t p3_rskip_space(const char *s, size_t b, size_t e) {
+    while (e > b && p3_is_space((unsigned char)s[e - 1])) e--;
+    return e;
+}
+
+p3_trim_span_t p3_trim_span_n(const char *s, size_t n) {
+    p3_trim_span_t sp;
+    size_t b = (size_t)strspn(s, " \t\n\v\f\r");
+    if (b > n) b = n;
+    sp.start = b;
+    sp.end = p3_rskip_space(s, b, n);
+    return sp;
+}
+
+p3_trim_span_t p3_trim_span(const char *s) {
+    return p3_trim_span_n(s, strlen(s));
+}
+
+size_t p3_trim_len(const char *s) {
+    p3_trim_span_t sp = p3_trim_span(s);
+    return sp.end - sp.start;
+}
+
 void p3_trim(char *s) {
-    size_t n = p3_strlen(s);
-    size_t b = 0, e = n;
-    while (b < e && isspace((unsigned char)s[b])) b++;
-    while (e > b && isspace((unsigned char)s[e - 1])) e--;
-    /* 逐字符往前挪，每挪一个都重新算长度 */
-    for (size_t i = 0; i < e - b; i++) s[i] = s[b + i];
-    s[p3_strlen(s) - (n - (e - b))] = 0;
-    for (size_t i = e - b; i < n; i++) s[i] = 0;
+    p3_trim_span_t sp = p3_trim_span(s);
+    size_t len = sp.end - sp.start;
+    /* 两端各扫一遍定边界，中间段整体搬一次；不逐字符挪，也不清零尾部。 */
+    if (sp.start && len) memmove(s, s + sp.start, len);
+    s[len] = 0;
 }
 
 size_t p3_split(const char *s, char sep, char **out, size_t cap) {

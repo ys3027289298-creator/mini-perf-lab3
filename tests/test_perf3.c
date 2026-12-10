@@ -19,6 +19,24 @@ int main(void) {
     p3_strcpy(t, "   pad   ");
     p3_trim(t);
     printf("trim [%s] (expect [pad])\n", t);
+    {
+        /* 去空白：边界查询与原地结果，覆盖空串、全空白、两端空白、无空白 */
+        const char *cases[][2] = {
+            {"", ""}, {"   ", ""}, {"\t\n\v\f\r", ""}, {"a", "a"},
+            {" a", "a"}, {"a ", "a"}, {"  a b  ", "a b"}, {"\t\n a \r\n", "a"},
+        };
+        int ok = 1;
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            char u[64];
+            p3_strcpy(u, cases[i][0]);
+            p3_trim_span_t sp = p3_trim_span(u);
+            size_t want_len = p3_strlen(cases[i][1]);
+            if (sp.end - sp.start != want_len || p3_trim_len(u) != want_len) ok = 0;
+            p3_trim(u);
+            if (p3_strcmp(u, cases[i][1]) != 0) ok = 0;
+        }
+        printf("trim cases %s\n", ok ? "PASS" : "FAIL");
+    }
     char *parts[16];
     size_t np = p3_split("a,b,c,d", ',', parts, 16);
     printf("split %zu:", np);

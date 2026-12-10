@@ -9,6 +9,15 @@ void   p3_strrev(char *s);
 int    p3_strchr(const char *s, int c);
 size_t p3_count_char(const char *s, int c);
 void   p3_toupper_all(char *s);
+
+/* 去空白：空白定义为 C 语言环境下的 isspace，即空格与 \t\n\v\f\r。
+ * p3_trim_span 只查询中间段 [start, end)，不写串、不分配；
+ * p3_trim_len 返回中间段长度；p3_trim 原地把中间段搬到串首并补一个 NUL，
+ * 尾部不再清零。 */
+typedef struct { size_t start, end; } p3_trim_span_t;
+p3_trim_span_t p3_trim_span(const char *s);
+p3_trim_span_t p3_trim_span_n(const char *s, size_t n);
+size_t p3_trim_len(const char *s);
 void   p3_trim(char *s);
 
 size_t p3_split(const char *s, char sep, char **out, size_t cap);

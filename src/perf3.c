@@ -179,11 +179,25 @@ size_t p3_rle_decode(const char *s, char *out, size_t cap) {
     return k;
 }
 
-unsigned p3_hash_fnv(const char *s) {
-    unsigned h = 2166136261u;
-    size_t n = p3_strlen(s);
-    for (size_t i = 0; i < n; i++) { h ^= (unsigned char)s[i]; h *= 16777619u; }
+/* FNV-1a 32 位单遍核心：整条哈希链路上唯一的字节循环。
+ * 长度由调用方显式给出（Python 侧 bytes/str 编码后 len 是 O(1)），
+ * 不再先 p3_strlen 把整条串量一遍——长串因此只走一遍内存。
+ * 状态只有一个 unsigned（寄存器级），函数内无任何堆分配，
+ * 临时占用 O(1)，与串长无关；unsigned 乘法按 C 规则自然模 2^32。 */
+unsigned p3_hash_fnv_len(const void *data, size_t n) {
+    const unsigned char *p = (const unsigned char *)data;
+    unsigned h = P3_FNV1A_OFFSET_BASIS_32;
+    for (size_t i = 0; i < n; i++) {
+        h ^= (unsigned)p[i];
+        h *= P3_FNV1A_PRIME_32;
+    }
     return h;
+}
+
+unsigned p3_hash_fnv(const char *s) {
+    /* NUL 结尾的旧 ABI 仍需量一次长度；哈希主体与单遍核心共用同一循环，
+     * 保证旧调用方（C 测试、bench/bench.py）结果逐位不变。 */
+    return p3_hash_fnv_len(s, p3_strlen(s));
 }
 
 unsigned p3_hash_djb2(const char *s) {
@@ -191,6 +205,14 @@ unsigned p3_hash_djb2(const char *s) {
     size_t n = p3_strlen(s);
     for (size_t i = 0; i < n; i++) h = ((h << 5) + h) + (unsigned char)s[i];
     return h;
+}
+
+/* 批量入口：整批一次 FFI。每条串把自己的 (指针, 长度) 交给单遍核心，
+ * 不做 strlen、不拷贝、不分配；结果由调用方数组承载。 */
+void p3_hash_fnv_batch(const char *const *ptrs, const size_t *lens,
+                       unsigned *out, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        out[i] = p3_hash_fnv_len(ptrs[i], lens[i]);
 }
 
 

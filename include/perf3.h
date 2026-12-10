@@ -25,6 +25,20 @@ size_t p3_rle_decode(const char *s, char *out, size_t cap);
 unsigned p3_hash_fnv(const char *s);
 unsigned p3_hash_djb2(const char *s);
 
+/* ---- 长串单遍哈希（服务端索引路径）----
+ * FNV-1a 32 位，与 p3_hash_fnv 逐字节等价；空串返回偏移基值
+ * P3_FNV1A_OFFSET_BASIS_32（2166136261）。长度由调用方显式给出，
+ * 核心只扫描 data[0..n) 一遍：不做 strlen 预扫、不申请堆内存。 */
+#define P3_FNV1A_OFFSET_BASIS_32 2166136261u
+#define P3_FNV1A_PRIME_32        16777619u
+
+unsigned p3_hash_fnv_len(const void *data, size_t n);
+
+/* 批量 FNV-1a：一次调用处理 n 条串（ptrs[i]/lens[i]），结果写入 out[i]。
+ * 整批只过一次 FFI；每条串恰好扫描一遍，函数内零堆分配。n 可为 0。 */
+void p3_hash_fnv_batch(const char *const *ptrs, const size_t *lens,
+                       unsigned *out, size_t n);
+
 
 /* ---- 第二批：大小写与对齐 ---- */
 void p3_tolower_all(char *s);

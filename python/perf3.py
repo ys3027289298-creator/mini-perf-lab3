@@ -64,6 +64,11 @@ def hash_fnv(s):
     return _LIB.p3_hash_fnv(s.encode())
 
 
+def casecmp(a, b):
+    """不区分大小写比较：0 表示相等（只差大小写也算相等）。"""
+    return _LIB.p3_casecmp(a.encode(), b.encode())
+
+
 for _n in ("p3_strlen", "p3_count_char"):
     pass
 _LIB.p3_strlen.argtypes = [_CP]
@@ -80,3 +85,5 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+_LIB.p3_casecmp.argtypes = [_CP, _CP]
+_LIB.p3_casecmp.restype = ctypes.c_int

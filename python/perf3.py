@@ -64,6 +64,33 @@ def hash_fnv(s):
     return _LIB.p3_hash_fnv(s.encode())
 
 
+def append(a, b):
+    """返回两段字符串的拼接 a + b（bytes 进、bytes 出）。
+
+    走 C 的 p3_append：长度按字节精确计算，memcpy 整段搬运，
+    追加段长度为偶数/奇数/0 都逐字节正确，返回长度恰为两段之和。
+    入参可为 str（按 UTF-8 编码）或 bytes/bytearray；内部缓冲区按
+    len(a)+len(b)+1 分配，容量恰好容纳结果与终止符。
+    """
+    if isinstance(a, str):
+        ab = a.encode("utf-8")
+    elif isinstance(a, (bytes, bytearray)):
+        ab = bytes(a)
+    else:
+        raise TypeError("append 的第一段需要 str 或 bytes")
+    if isinstance(b, str):
+        bb = b.encode("utf-8")
+    elif isinstance(b, (bytes, bytearray)):
+        bb = bytes(b)
+    else:
+        raise TypeError("append 的第二段需要 str 或 bytes")
+    cap = len(ab) + len(bb) + 1
+    buf = ctypes.create_string_buffer(cap)
+    ctypes.memmove(buf, ab, len(ab))   # 原串就位，其余字节已清零（含终止符）
+    ret = _LIB.p3_append(buf, cap, bb)
+    return ctypes.string_at(ctypes.addressof(buf), ret)
+
+
 for _n in ("p3_strlen", "p3_count_char"):
     pass
 _LIB.p3_strlen.argtypes = [_CP]
@@ -80,3 +107,5 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+_LIB.p3_append.argtypes = [ctypes.c_char_p, _SZ, _CP]
+_LIB.p3_append.restype = _SZ

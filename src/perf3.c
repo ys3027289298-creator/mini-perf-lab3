@@ -587,11 +587,28 @@ size_t p3_reverse_words(char *s) {
     return k;
 }
 
+/*
+ * 缓冲区追加：把 NUL 结尾的 src 接到 dst 现有内容之后。
+ *
+ * 契约：dst 指向 cap 字节的缓冲区，其中原有一条 NUL 结尾串；
+ * cap 含终止符；返回追加后的字符数（不含 NUL）。空间不足时按
+ * cap-1-n 截断，始终写一个终止符。
+ *
+ * 性能：长度交给 libc 的向量化 strlen，搬运交给 memcpy（运行时
+ * 选择最快的向量实现）。拷贝按“字节数”整段进行，因此追加段长度
+ * 为偶数/奇数/零都逐字节一致，返回值永远是两段长度之和，绝不把
+ * 终止符算进长度。
+ */
 size_t p3_append(char *dst, size_t cap, const char *src) {
-    size_t n = p3_strlen(dst), m = p3_strlen(src), k = 0;
-    while (k < m && n + k + 1 < cap) { dst[n + k] = src[k]; k++; }
-    dst[n + k] = 0;
-    return n + k;
+    if (dst == NULL || src == NULL || cap == 0) return 0;
+    size_t n = strlen(dst);          /* 原串长度 */
+    size_t m = strlen(src);          /* 追加段长度 */
+    if (n >= cap) return n;          /* 原串在 cap 内没有终止位置，契约外 */
+    size_t room = cap - 1 - n;       /* 除终止符外还能写入的字节数 */
+    size_t k = m < room ? m : room;  /* 实际追加字节数：与奇偶无关 */
+    if (k != 0) memcpy(dst + n, src, k);
+    dst[n + k] = '\0';               /* 唯一的终止符，位置即新长度 */
+    return n + k;                    /* 字符数 = 原长 + 实追加长度 */
 }
 
 size_t p3_insert(char *dst, size_t cap, size_t at, const char *src) {

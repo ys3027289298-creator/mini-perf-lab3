@@ -559,8 +559,18 @@ int p3_strip_prefix(char *s, const char *prefix) {
 }
 
 int p3_strip_suffix(char *s, const char *suffix) {
-    size_t n = p3_strlen(s), m = p3_strlen(suffix);
-    if (m > n || strncmp(s + n - m, suffix, m) != 0) return 0;
+    /*
+     * 只去掉末尾的那一个后缀，绝不碰中间/别处的同名子串：
+     * 比对位置固定在 s + n - m，命中后只写一个终止符 s[n - m]，
+     * 前缀 [0, n-m) 一个字节都不搬、不改。
+     * 未命中（含后缀比串长）原样返回原串；空后缀命中但写入的
+     * 本来就是串尾已有的 '\0'，内容不变。
+     * 长度用 libc 的向量化 strlen：六千万字符也只做两趟线性扫描收尾。
+     */
+    size_t m = strlen(suffix);
+    size_t n = strlen(s);
+    if (m > n) return 0;
+    if (m != 0 && memcmp(s + (n - m), suffix, m) != 0) return 0;
     s[n - m] = 0;
     return 1;
 }

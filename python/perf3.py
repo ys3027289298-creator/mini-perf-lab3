@@ -64,6 +64,21 @@ def hash_fnv(s):
     return _LIB.p3_hash_fnv(s.encode())
 
 
+def strip_suffix(s, suffix):
+    """只去掉末尾那一个后缀。
+
+    命中返回去掉末尾后缀的 bytes；后缀不出现在末尾（含后缀比串长）时
+    原样返回；空后缀原样返回。中间/别处的同名子串不会被删。
+    入参可为 str 或 bytes，统一按 UTF-8 编码。
+    """
+    sb = s.encode() if isinstance(s, str) else s
+    pb = suffix.encode() if isinstance(suffix, str) else suffix
+    buf = _alloc(len(sb) + 1)          # 一次分配，末尾自带 '\0'
+    ctypes.memmove(buf, sb, len(sb))
+    _LIB.p3_strip_suffix(buf, pb)
+    return buf.value
+
+
 for _n in ("p3_strlen", "p3_count_char"):
     pass
 _LIB.p3_strlen.argtypes = [_CP]
@@ -80,3 +95,5 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+_LIB.p3_strip_suffix.argtypes = [ctypes.c_char_p, _CP]
+_LIB.p3_strip_suffix.restype = ctypes.c_int

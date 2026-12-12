@@ -4,7 +4,7 @@ MODE ?= plain
 CFLAGS := $(BASE)
 LDFLAGS :=
 
-all: build/$(MODE)/libperf3.so build/$(MODE)/test_perf3
+all: build/$(MODE)/libperf3.so build/$(MODE)/test_perf3 build/$(MODE)/test_strip_suffix
 
 build/$(MODE):
 	mkdir -p build/$(MODE)
@@ -18,8 +18,12 @@ build/$(MODE)/libperf3.so: build/$(MODE)/perf3.o
 build/$(MODE)/test_perf3: tests/test_perf3.c build/$(MODE)/perf3.o | build/$(MODE)
 	$(CC) $(CFLAGS) -include stdlib.h $< build/$(MODE)/perf3.o $(LDFLAGS) -o $@
 
+build/$(MODE)/test_strip_suffix: tests/test_strip_suffix.c build/$(MODE)/perf3.o | build/$(MODE)
+	$(CC) $(CFLAGS) $< build/$(MODE)/perf3.o $(LDFLAGS) -o $@
+
 test: all
 	./build/$(MODE)/test_perf3
+	./build/$(MODE)/test_strip_suffix
 
 bench: all
 	python3 bench/bench.py

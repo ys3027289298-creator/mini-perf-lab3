@@ -41,5 +41,21 @@ int main(void) {
     p3_rle_decode(r, d, sizeof d);
     printf("unrle %s (expect aaabbbcccd)\n", d);
     printf("fnv %u djb2 %u\n", p3_hash_fnv("abc"), p3_hash_djb2("abc"));
+    char e[32];
+    p3_strcpy(e, "hello world");
+    size_t en = p3_erase(e, 5, 3);
+    printf("erase [%s] %zu (expect [hellorld] 8)\n", e, en);
+    p3_strcpy(e, "hello world");
+    en = p3_erase(e, 5, 0);
+    printf("erase-len0 [%s] %zu (expect [hello world] 11)\n", e, en);
+    p3_strcpy(e, "hello world");
+    en = p3_erase(e, 8, 100);
+    printf("erase-tail [%s] %zu (expect [hello wo] 8)\n", e, en);
+    p3_strcpy(e, "hello world");
+    en = p3_erase(e, 11, 5);
+    printf("erase-at-end [%s] %zu (expect [hello world] 11)\n", e, en);
+    p3_strcpy(e, "x");
+    en = p3_erase(e, 0, 1);
+    printf("erase-one [%s] %zu (expect [] 0)\n", e, en);
     return 0;
 }

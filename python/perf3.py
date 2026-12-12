@@ -64,6 +64,19 @@ def hash_fnv(s):
     return _LIB.p3_hash_fnv(s.encode())
 
 
+def erase(s, at, length):
+    """删掉 s[at:at+length]，返回新串。
+
+    注意必须走可变 buffer：直接把 bytes 传给 C 的话，C 改的是临时拷贝，
+    Python 侧的对象永远不变——表现就是"删完之后长度没变"。
+    """
+    b = s.encode()
+    buf = _alloc(len(b) + 1)
+    buf.value = b
+    _LIB.p3_erase(buf, at, length)
+    return buf.value.decode()
+
+
 for _n in ("p3_strlen", "p3_count_char"):
     pass
 _LIB.p3_strlen.argtypes = [_CP]
@@ -80,3 +93,5 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+_LIB.p3_erase.argtypes = [_CP, _SZ, _SZ]
+_LIB.p3_erase.restype = _SZ

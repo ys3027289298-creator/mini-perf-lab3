@@ -38,10 +38,25 @@ void p3_strrev(char *s) {
     }
 }
 
+/* 首次出现的字节位置。
+ * 契约（题面五条硬判据）：
+ *   1. 返回位置上的字节就是 c；
+ *   2. 它之前没有 c（严格第一次，绝不倒着找/返回最后一次）；
+ *   3. 找不到（含空串、NULL 入参）返回 -1；
+ *   4. 返回值是字节偏移：串里混着两字节/三字节字符时，按原始字节计数，
+ *      不按 Unicode 字符序号；
+ *   5. 八千万字节规模 <= 43 ms。
+ * 实现只做一次 libc 向量化 strlen 定界 + 一次向量化 memchr 首匹配，
+ * 不写逐字节标量循环、不做额外拷贝；memchr 是按字节比较，对 UTF-8/GBK
+ * 等任意编码都成立。搜索区间是 strlen 得到的内容字节（不含结尾 NUL），
+ * 因此 c==0 也按“内容里没有这个字符”返回 -1，与本函数原有契约一致。 */
 int p3_strchr(const char *s, int c) {
-    size_t n = p3_strlen(s);
-    for (size_t i = 0; i < n; i++) if ((unsigned char)s[i] == (unsigned char)c) return (int)i;
-    return -1;
+    if (s == NULL) return -1;
+    const unsigned char *base = (const unsigned char *)s;
+    size_t n = strlen(s);
+    const void *hit = memchr(base, (unsigned char)c, n);
+    if (hit == NULL) return -1;
+    return (int)((const unsigned char *)hit - base);
 }
 
 size_t p3_count_char(const char *s, int c) {

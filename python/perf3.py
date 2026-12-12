@@ -64,6 +64,22 @@ def hash_fnv(s):
     return _LIB.p3_hash_fnv(s.encode())
 
 
+def replace_all(s, old, new):
+    """把 s 里所有 old 换成 new（从左到右、不重叠，同 str.replace）。"""
+    data = s.encode()
+    b_old = old.encode()
+    b_new = new.encode()
+    if not b_old:
+        return s
+    cnt = data.count(b_old)
+    newlen = len(data) - cnt * len(b_old) + cnt * len(b_new)
+    cap = max(len(data), newlen) + 1   # 先装原文，再原地换成结果
+    buf = _alloc(cap)
+    buf.value = data
+    _LIB.p3_replace_all(buf, cap, b_old, b_new)
+    return buf.value.decode()
+
+
 for _n in ("p3_strlen", "p3_count_char"):
     pass
 _LIB.p3_strlen.argtypes = [_CP]
@@ -80,3 +96,5 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+_LIB.p3_replace_all.argtypes = [ctypes.c_char_p, _SZ, _CP, _CP]
+_LIB.p3_replace_all.restype = _SZ

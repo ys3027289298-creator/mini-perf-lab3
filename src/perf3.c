@@ -611,14 +611,35 @@ size_t p3_erase(char *s, size_t at, size_t len) {
     return n - len;
 }
 
+/* 全部替换 from 为 to，返回新串长度。匹配从左到右、不重叠
+ * （与 Python str.replace 一致："aaa" 把 "aa" 换成 "b" 得 "ba"）。
+ * from 为空时原样返回。两条路径：
+ *  - to 不比 from 长：就地单趟，写指针 k 永不越过读指针 i，零分配；
+ *  - to 更长：结果可能变长，先落临时缓冲再整体拷回，cap 不够时截断。 */
 size_t p3_replace_all(char *s, size_t cap, const char *from, const char *to) {
     size_t lf = p3_strlen(from), lt = p3_strlen(to);
-    if (!lf) return p3_strlen(s);
-    size_t n = p3_strlen(s), k = 0;
-    char *tmp = (char *)malloc(cap);
+    size_t n = p3_strlen(s);
+    if (!lf) return n;
+    if (lt <= lf) {
+        size_t k = 0;
+        for (size_t i = 0; i < n; ) {
+            if (i + lf <= n && memcmp(s + i, from, lf) == 0) {
+                /* k <= i 且 lt <= lf，写入区间不越过已消费区 */
+                memcpy(s + k, to, lt);
+                k += lt;
+                i += lf;
+            } else {
+                s[k++] = s[i++];
+            }
+        }
+        s[k] = 0;
+        return k;
+    }
+    size_t k = 0;
+    char *tmp = (char *)malloc(cap ? cap : 1);
     if (!tmp) return n;
     for (size_t i = 0; i < n; ) {
-        if (i + lf <= n && strncmp(s + i, from, lf) == 0) {
+        if (i + lf <= n && memcmp(s + i, from, lf) == 0) {
             if (k + lt + 1 > cap) break;
             memcpy(tmp + k, to, lt);
             k += lt;

@@ -4,7 +4,12 @@ MODE ?= plain
 CFLAGS := $(BASE)
 LDFLAGS :=
 
-all: build/$(MODE)/libperf3.so build/$(MODE)/test_perf3
+ifeq ($(MODE),asan)
+CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+LDFLAGS += -fsanitize=address,undefined
+endif
+
+all: build/$(MODE)/libperf3.so build/$(MODE)/test_perf3 build/$(MODE)/test_replace_all build/$(MODE)/bench_replace_all
 
 build/$(MODE):
 	mkdir -p build/$(MODE)
@@ -18,13 +23,26 @@ build/$(MODE)/libperf3.so: build/$(MODE)/perf3.o
 build/$(MODE)/test_perf3: tests/test_perf3.c build/$(MODE)/perf3.o | build/$(MODE)
 	$(CC) $(CFLAGS) -include stdlib.h $< build/$(MODE)/perf3.o $(LDFLAGS) -o $@
 
+build/$(MODE)/test_replace_all: tests/test_replace_all.c build/$(MODE)/perf3.o | build/$(MODE)
+	$(CC) $(CFLAGS) $< build/$(MODE)/perf3.o $(LDFLAGS) -o $@
+
+build/$(MODE)/bench_replace_all: tests/bench_replace_all.c build/$(MODE)/perf3.o | build/$(MODE)
+	$(CC) $(CFLAGS) $< build/$(MODE)/perf3.o $(LDFLAGS) -o $@
+
 test: all
 	./build/$(MODE)/test_perf3
+	./build/$(MODE)/test_replace_all
 
 bench: all
 	python3 bench/bench.py
 
+bench-replace: build/$(MODE)/bench_replace_all
+	./build/$(MODE)/bench_replace_all
+
+bench-accept-replace: all
+	python3 -I bench/bench_replace_accept.py
+
 clean:
 	rm -rf build
 
-.PHONY: all test bench clean
+.PHONY: all test bench bench-replace bench-accept-replace clean

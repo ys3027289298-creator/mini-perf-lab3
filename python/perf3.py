@@ -64,6 +64,14 @@ def hash_fnv(s):
     return _LIB.p3_hash_fnv(s.encode())
 
 
+def pad_left(s, width=10, fill="0"):
+    data = s.encode()
+    buf = _alloc(len(data) + int(width) + 1)
+    buf.value = data
+    _LIB.p3_pad_left(buf, int(width), fill.encode()[0])
+    return buf.value.decode()
+
+
 for _n in ("p3_strlen", "p3_count_char"):
     pass
 _LIB.p3_strlen.argtypes = [_CP]
@@ -80,3 +88,5 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+_LIB.p3_pad_left.argtypes = [ctypes.c_char_p, _SZ, ctypes.c_char]
+_LIB.p3_pad_left.restype = _SZ

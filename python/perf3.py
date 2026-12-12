@@ -80,3 +80,15 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+
+_LIB.p3_is_alpha.argtypes = [_CP]
+_LIB.p3_is_alpha.restype = ctypes.c_int
+
+
+def is_alpha(s):
+    """整条串是否全部由 ASCII 字母（A-Z/a-z）组成。
+
+    空串、含数字、含圆括号等标点、含 UTF-8/GBK 等多字节字符都返回 False；
+    判定在 C 内核按字节完成，不经过 locale / Unicode 字母分类。
+    """
+    return bool(_LIB.p3_is_alpha(s.encode("utf-8")))

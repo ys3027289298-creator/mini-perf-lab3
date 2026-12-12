@@ -4,6 +4,9 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <stdint.h>
+#if defined(__x86_64__) && defined(__GNUC__)
+#include <immintrin.h>
+#endif
 
 size_t p3_strlen(const char *s) {
     size_t n = 0;
@@ -526,10 +529,51 @@ int p3_is_number(const char *s) {
     return dig;
 }
 
+/* 严格的“整条串全是 ASCII 字母”判定：只有 A-Z / a-z 算字母。
+ * 刻意不用 isalpha()：它的分类随 locale 变化，UTF-8 locale 下还可能把
+ * >=0x80 的多字节字节判成字母；数字、圆括号等标点也必须返回假。 */
+#if defined(__x86_64__) && defined(__GNUC__)
+/* AVX2 快路径：一次处理 32 个字节，判据与下面的标量路径逐字节等价。
+ * 先 c | 0x20 把大小写归一（A-Z 归一到 a-z，a-z 不变），再判断
+ * (归一值 - 'a') 按无符号字节是否 <= 25；该不等式恰好只对 a-z 成立，
+ * 数字、标点以及 UTF-8/GBK 多字节字节（每字节都 >= 0x80）全部落在区间外。 */
+__attribute__((target("avx2")))
+static int p3_alpha_all_avx2(const unsigned char *p, size_t n) {
+    const __m256i a = _mm256_set1_epi8((char)0x61);          /* 'a' */
+    const __m256i fold = _mm256_set1_epi8(0x20);             /* 大小写归一 */
+    const __m256i highbit = _mm256_set1_epi8((char)0x80);    /* 无符号比较翻位 */
+    /* 无符号 d <= 25 等价于 (d ^ 0x80) 有符号 < (26 ^ 0x80)=0x9A。 */
+    const __m256i bound = _mm256_set1_epi8((char)0x9A);
+    const unsigned all_lanes = 0xffffffffu;
+    size_t i = 0;
+    for (; i + 32 <= n; i += 32) {
+        __m256i c = _mm256_loadu_si256((const __m256i *)(p + i));
+        __m256i norm = _mm256_or_si256(c, fold);
+        __m256i d = _mm256_sub_epi8(norm, a);
+        __m256i du = _mm256_xor_si256(d, highbit);
+        __m256i ok = _mm256_cmpgt_epi8(bound, du);
+        if ((unsigned)_mm256_movemask_epi8(ok) != all_lanes) return 0;
+    }
+    for (; i < n; i++) {
+        unsigned c = (unsigned)p[i] | 0x20u;
+        if ((c - (unsigned)'a') > 25u) return 0;
+    }
+    return 1;
+}
+#endif
+
 int p3_is_alpha(const char *s) {
+    if (s == NULL || s[0] == '\0') return 0;   /* 空串（含 NULL）返回不是 */
     size_t n = p3_strlen(s);
-    if (!n) return 0;
-    for (size_t i = 0; i < n; i++) if (!isalpha((unsigned char)s[i])) return 0;
+    if (n == 0) return 0;
+    const unsigned char *p = (const unsigned char *)s;
+#if defined(__x86_64__) && defined(__GNUC__)
+    if (__builtin_cpu_supports("avx2")) return p3_alpha_all_avx2(p, n);
+#endif
+    for (size_t i = 0; i < n; i++) {
+        unsigned c = p[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) return 0;
+    }
     return 1;
 }
 

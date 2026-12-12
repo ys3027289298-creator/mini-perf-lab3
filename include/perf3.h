@@ -62,6 +62,8 @@ size_t p3_b64_encode_str(const char *s, char *out, size_t cap);
 
 /* ---- 第二批：判定 ---- */
 int p3_is_number(const char *s);
+/* 整条串非空且每个字节都是 ASCII 字母 A-Z/a-z 时返回 1；
+ * 空串、数字、圆括号等标点、以及 >=0x80 的多字节字符一律返回 0。 */
 int p3_is_alpha(const char *s);
 int p3_is_upper(const char *s);
 int p3_is_lower(const char *s);

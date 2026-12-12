@@ -301,10 +301,34 @@ size_t p3_levenshtein(const char *a, const char *b) {
     return r;
 }
 
+/* 每个字节的低 7 位 / 最高位掩码，用于 SWAR 逐字节判零 */
+#define P3_ONES 0x7F7F7F7F7F7F7F7FULL
+#define P3_HIGH 0x8080808080808080ULL
+
 size_t p3_hamming(const char *a, const char *b) {
-    size_t n = p3_strlen(a), m = p3_strlen(b), k = 0;
-    if (n != m) return (size_t)-1;
-    for (size_t i = 0; i < n; i++) if (a[i] != b[i]) k++;
+    size_t n = strlen(a);
+    if (strlen(b) != n) return (size_t)-1;
+
+    const unsigned char *pa = (const unsigned char *)a;
+    const unsigned char *pb = (const unsigned char *)b;
+    size_t k = 0, i = 0;
+
+    /* 8 字节一批：异或后统计非零字节，全程无分支、无跨字节进位 */
+    for (; i + 8 <= n; i += 8) {
+        uint64_t x, y;
+        memcpy(&x, pa + i, 8);
+        memcpy(&y, pb + i, 8);
+        uint64_t d = x ^ y;
+        if (!d) continue;
+        /* 非零字节的最高位置 1：(d&0x7f..)+0x7f.. 每车道 <= 0xfe，不会进位 */
+        uint64_t nz = (((d & P3_ONES) + P3_ONES) | d) & P3_HIGH;
+#ifdef __GNUC__
+        k += (size_t)__builtin_popcountll(nz);
+#else
+        for (int j = 0; j < 8; j++) k += (size_t)((nz >> (8 * j)) & 0x80 ? 1 : 0);
+#endif
+    }
+    for (; i < n; i++) if (pa[i] != pb[i]) k++;
     return k;
 }
 

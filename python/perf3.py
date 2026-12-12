@@ -64,6 +64,12 @@ def hash_fnv(s):
     return _LIB.p3_hash_fnv(s.encode())
 
 
+def hamming(a, b):
+    """汉明距离；长度不等返回 None。"""
+    r = _LIB.p3_hamming(a.encode(), b.encode())
+    return None if r == (1 << (ctypes.sizeof(ctypes.c_size_t) * 8)) - 1 else r
+
+
 for _n in ("p3_strlen", "p3_count_char"):
     pass
 _LIB.p3_strlen.argtypes = [_CP]
@@ -80,3 +86,5 @@ _LIB.p3_rle_encode.argtypes = [_CP, ctypes.c_char_p, _SZ]
 _LIB.p3_rle_encode.restype = _SZ
 _LIB.p3_hash_fnv.argtypes = [_CP]
 _LIB.p3_hash_fnv.restype = ctypes.c_uint
+_LIB.p3_hamming.argtypes = [_CP, _CP]
+_LIB.p3_hamming.restype = _SZ
